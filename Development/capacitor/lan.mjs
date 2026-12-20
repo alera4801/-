@@ -28,7 +28,8 @@ for(const dir of ['android/app/src/main/assets','ios/App/App']){
   config.server={url,cleartext:false}
   writeFileSync(file,JSON.stringify(config,null,2))
 }
-const res='android/app/src/debug/res'
+const res='android/app/src/lan/res'
+mkdirSync(res+'/xml',{recursive:true})
 mkdirSync(res+'/raw',{recursive:true})
 writeFileSync(res+'/raw/volna_lan.der',ca.raw)
 writeFileSync(res+'/xml/volna_lan.xml',`<network-security-config>

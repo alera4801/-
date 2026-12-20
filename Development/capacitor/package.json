@@ -2,6 +2,7 @@
   "name": "volna-mobile",
   "private": true,
   "scripts": {
+    "online":"npm run sync && node online.mjs",
     "lan":"npm run sync && node lan.mjs",
     "build":"node build.mjs",
     "sync":"npm run build && cap sync",
