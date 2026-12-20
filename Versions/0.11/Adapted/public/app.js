@@ -1,0 +1,49 @@
+const $=s=>document.querySelector(s);
+for(let n=0;n<36;n++){
+ const b=document.createElement('div'),h=n%3?100:38+Math.random()*45,t=(26+Math.random()*12)*h/100;
+ b.className='current';b.style.cssText='left:'+Math.random()*98+'%;height:'+h+'%;--time:'+t+'s;--offset:-'+Math.random()*t+'s;--r:'+(2+Math.random()*5)+'px;--dx:'+(Math.random()*44-22)+'px';
+ $('.currents').append(b)
+}
+let code=location.hash.slice(1).startsWith('invite=')?location.hash.slice(8):''
+if(location.hash)history.replaceState(null,'','/')
+async function api(endpoint,payload={}){
+ const r=await fetch(endpoint,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)})
+ const result=await r.json()
+ if(!r.ok)throw Error(result.error||'Ошибка подключения')
+ return result
+}
+function error(e){$('#status').textContent=e.message}
+async function render(){
+ const {user}=await api('/me')
+ $('#status').textContent=''
+ $('#profile').hidden=!user;$('#auth').hidden=!!user
+ if(user){location.replace('/rooms.html');return}
+ $('#ticketBtn').hidden=!!code;$('#who').hidden=false
+ $('#name').placeholder=code?'Имя для входа':'Для администратора можно оставить пустым'
+ $('#title').textContent=code?'Создать профиль':'Вход в «Волну»'
+ $('#subtitle').textContent=code?'Запомни имя и пароль для входа в приложение.':'Введи имя и пароль. Администратор может оставить имя пустым.'
+ for(const id of ['#again','#hint'])$(id).hidden=!code
+ $('#name').required=$('#confirm').required=!!code
+ $('#pass').autocomplete=code?'new-password':'current-password'
+ $('#submit').textContent=code?'Зарегистрироваться':'Войти'
+}
+$('#auth').onsubmit=async e=>{
+ e.preventDefault()
+ if(code&&$('#pass').value!==$('#confirm').value){error(Error('Пароли не совпадают.'));return}
+ $('#submit').disabled=true
+ try{
+ await api(code?'/register':'/login',{code,name:$('#name').value,password:$('#pass').value})
+ $('#auth').reset();code='';await render()
+ }catch(e){error(e)}finally{$('#submit').disabled=false}
+}
+$('#logout').onclick=async()=>{try{await api('/logout');await render()}catch(e){error(e)}}
+render().catch(error)
+
+$('#ticketBtn').onclick=()=>{$('#paste').hidden=!$('#paste').hidden;if(!$('#paste').hidden)$('#ticket').focus()}
+$('#redeem').onclick=()=>{
+ try{
+  const u=new URL($('#ticket').value.trim())
+  if(u.origin!==location.origin||!/^#invite=[a-zA-Z0-9_-]{43}$/.test(u.hash))throw Error()
+  code=u.hash.slice(8);$('#ticket').value='';$('#paste').hidden=true;render().catch(error)
+ }catch{$('#status').textContent='Нужна ссылка от этого сервера.'}
+}

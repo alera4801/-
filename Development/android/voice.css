@@ -1,0 +1,17 @@
+#homeLogo svg{width:26px;height:26px;vertical-align:middle;color:#35dfdd;margin-right:4px}
+#compose{width:56px;height:56px;border-radius:16px;background:linear-gradient(145deg,#66ede2,#26c6cb);color:#023443}
+#compose svg{width:31px;height:31px}
+.row .sub.busy{color:#55e8dc;font-weight:600}
+#send{touch-action:manipulation;user-select:none;-webkit-touch-callout:none;min-width:48px;min-height:48px}
+#sheet .fishIcon{width:38px;height:29px}
+#sheet .player{display:grid;grid-template-columns:48px 27% 1fr;align-items:center;gap:9px;padding:12px;background:#10404d;border-radius:22px;margin:12px 0}
+#sheet .player button{padding:0;width:48px;height:48px;border-radius:50%;background:#35dfdd;color:#062b35;justify-content:center}
+.player svg{width:100%}.player button svg{width:24px}.player rect{transform-box:fill-box;transform-origin:center}
+.player .times{display:flex;justify-content:space-between;color:white;font:14px system-ui;font-variant-numeric:tabular-nums}
+.player input{display:block;width:100%;height:48px;accent-color:#35dfdd;margin:0;padding:0;min-width:0}
+#sheet .startRec{background:#35dfdd;color:#052c37;justify-content:center;font-weight:600}
+#sheet .timeRec{font-size:24px;text-align:center;color:#fff;font-variant-numeric:tabular-nums;padding:14px}
+#sheet .timeRec:before{content:"";display:inline-block;background:#ff827c;width:11px;height:11px;border-radius:50%;margin-right:10px}
+#sheet .voiceActions{display:flex;gap:6px}#sheet .voiceActions button{justify-content:center}
+#sheet .voiceNote{font-size:14px;color:#c3dce0;line-height:1.45;margin:12px 4px}
+.tools .logo svg{width:26px;height:26px;fill:currentColor;color:#35dfdd}

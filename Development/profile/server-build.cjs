@@ -1,0 +1,7 @@
+const fs=require('fs')
+let s=fs.readFileSync('previous.mjs','utf8')
+s=s.replace(' "CREATE TABLE IF NOT EXISTS members', ' "CREATE TABLE IF NOT EXISTS user_profiles (account TEXT PRIMARY KEY,display_name TEXT NOT NULL,username TEXT NOT NULL,tag TEXT UNIQUE,photo TEXT NOT NULL,avatar TEXT NOT NULL)",\n "CREATE TABLE IF NOT EXISTS members')
+s=s.replaceAll('SELECT id,name FROM accounts UNION ALL SELECT id,name FROM members','SELECT u.id,COALESCE(p.display_name,u.name) AS name,COALESCE(p.username,\'\') AS username,COALESCE(p.avatar,\'\') AS avatar FROM (SELECT id,name FROM accounts UNION ALL SELECT id,name FROM members) u LEFT JOIN user_profiles p ON u.id=p.account ORDER BY u.id')
+s=s.replace('  const snapshot={me,people,rooms,posts}', '  const snapshot={me:{...me,...people.find(u=>u.id===uid),login:me.name},people,rooms,posts}')
+s=s.replace(" if(p==='/me')return",fs.readFileSync('account.inc','utf8')+"\n if(p==='/me')return")
+fs.writeFileSync('../server.mjs',s)

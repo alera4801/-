@@ -1,0 +1,44 @@
+main:not([inert]){position:relative;z-index:1}
+main.open .chat,main.open .msg,main.open header{touch-action:pan-y pinch-zoom}
+.tools .logo svg,#compose svg,#homeLogo svg{display:block;shape-rendering:geometricPrecision;stroke:none!important;overflow:visible}
+.tools .logo svg{width:28px;height:28px}
+#compose svg{width:34px;height:34px}
+#compose{width:56px;height:56px}
+.face{position:relative;overflow:visible!important}
+.face:has(img):before{display:none}
+.face img{position:absolute;inset:0;width:100%;height:100%;border-radius:50%;object-fit:cover}
+.face .presenceDot{position:absolute;display:block;right:-1px;bottom:0;background:#112130;width:15px;height:15px;border:2px solid #10202b;box-shadow:inset 0 0 0 2px #a0afbe;border-radius:50%}
+.face .presenceDot.isHere{background:#45ecc6;box-shadow:none}
+#sheet:has(#profileForm),#sheet:has(#identity){border:1px solid #28505b;padding:16px;background:radial-gradient(ellipse 90% 230px at 40% -60px,#174858,transparent),#0b1c28;border-radius:26px;max-height:88dvh;overflow-y:auto;scrollbar-width:none}
+#sheet #identity{display:flex;align-items:center;gap:15px;padding:12px 8px 18px}
+#sheet #identity .face{width:68px;font-size:23px}
+#sheet #identity>div{min-width:0;overflow-wrap:anywhere}
+#sheet #identity p{margin:2px 0}
+#sheet #account{color:#f3fbff;font-weight:650;font-size:20px}
+#sheet #profileTag{font-size:15px;color:#72e8db}
+#sheet #role{font-size:14px}
+#sheet #editProfile,#sheet #saveProfile{border-radius:24px;min-height:48px;display:flex;justify-content:center;align-items:center;font-weight:650;gap:8px;font-size:16px}
+#sheet #editProfile{color:#76eee2;background:#113a45}
+#sheet #saveProfile{margin-top:18px;background:#60e2d5;color:#062e37}
+#sheet #saveProfile:disabled{opacity:.55}
+#sheet #profileForm{display:block;padding:0 4px 5px}
+#sheet .photoArea{display:flex;align-items:center;justify-content:center;gap:18px;padding:17px 0 22px}
+#sheet #selectPhoto{position:relative;display:grid;place-items:center;width:92px;height:92px;border-radius:50%;padding:0}
+#sheet #photoPlace .face{width:92px;font-size:30px}
+#sheet .camera{display:grid;place-items:center;border:3px solid #0b1c28;width:36px;height:36px;position:absolute;right:-3px;bottom:-2px;border-radius:50%;color:#0a2b38;background:#69eee0}
+#sheet .camera svg{width:19px;height:19px}
+#sheet #changePhoto{color:#79eee2;font-size:16px}
+#sheet #removePhoto{color:#ffb4a9}
+#sheet #profileForm label{display:block;color:#e4f6fb;font:600 14px/22px system-ui;margin:12px 0 6px}
+#sheet #profileName,#sheet .atField{display:flex;align-items:center;box-sizing:border-box;width:100%;background:#102b3a;color:#fff;border:1px solid #4d7884;padding:0 14px;border-radius:14px;min-height:52px;font:16px system-ui;outline:none}
+#sheet .atField>span{color:#73e5da;font-size:20px}
+#sheet #profileUsername{min-width:0;flex:1;background:transparent;color:#fff;border:0;padding:0 5px;height:50px;font:16px system-ui;outline:none}
+#sheet #profileName:focus,#sheet .atField:focus-within{box-shadow:0 0 0 1px #61e6d9;border-color:#61e6d9}
+#sheet .formNote,#sheet #saveError{font:13px/18px system-ui;color:#aec6d1;margin:7px 3px;overflow-wrap:anywhere}
+#sheet #saveError{color:#ffb4a9}
+#sheet #saveError:empty{display:none}
+#sheet .sheetTop{display:flex;align-items:center;justify-content:space-between}
+#sheet .sheetTop b{font-size:18px}
+@media(prefers-reduced-motion:no-preference){#sheet[open]{animation:surfaceIn .2s ease-out}@keyframes surfaceIn{from{opacity:0;transform:translateY(10px)}}}
+#sheet [hidden]{display:none!important}.tools .logo svg,#compose svg{stroke:none!important}.tools .logo svg path,#compose svg path{stroke:none!important;fill:currentColor}
+.open nav .mid[role="button"]{cursor:pointer;min-height:48px;display:flex;flex-direction:column;justify-content:center}.open nav .mid[role="button"]:focus-visible{outline:2px solid #61e6d9;border-radius:10px}#sheet #identity .face{position:relative}#sheet #profileTag{overflow-wrap:anywhere}

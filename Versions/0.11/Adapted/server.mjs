@@ -1,0 +1,205 @@
+import http from 'node:http'
+import {randomBytes,randomUUID,createHash,timingSafeEqual,argon2} from 'node:crypto'
+import {promisify} from 'node:util'
+import {readFileSync,mkdirSync,writeFileSync} from 'node:fs'
+import QR from './qr/vendor/QRCode/index.js'
+process.umask(0o077)
+const pg=!!process.env.PGHOST, base=process.env.ORIGIN||'http://127.0.0.1:8787'
+const url=new URL(base), secure=url.protocol==='https:'
+if(url.origin!==base||(!secure&&url.hostname!=='127.0.0.1')||(pg&&!secure))throw Error('Invalid ORIGIN')
+const cookie=secure?'__Host-volna':'volna',day=86400000
+const hash=s=>createHash('sha256').update(s).digest('hex'), token=()=>randomBytes(32).toString('base64url')
+const kdf=(password,salt)=>promisify(argon2)('argon2id',{message:Buffer.from(password),nonce:Buffer.from(salt,'hex'),parallelism:1,tagLength:32,memory:32768,passes:3})
+let db
+if(pg){const {Client}=await import('pg');db=new Client();await db.connect()}
+else{mkdirSync('data',{recursive:true});const {DatabaseSync}=await import('node:sqlite');db=new DatabaseSync('data/volna.db',{timeout:5000})}
+async function q(sql,...args){
+ if(pg)return (await db.query(sql,args)).rows
+ const st=db.prepare(sql)
+ return args.length?st.all(Object.fromEntries(args.map((a,i)=>['$'+(i+1),a]))):st.all()
+}
+for(const sql of [
+ "CREATE TABLE IF NOT EXISTS accounts (id TEXT PRIMARY KEY, name TEXT NOT NULL, role TEXT UNIQUE NOT NULL CHECK(role='admin'), salt TEXT NOT NULL, digest TEXT NOT NULL, created BIGINT NOT NULL)",
+ "CREATE TABLE IF NOT EXISTS invites (code TEXT PRIMARY KEY, expires BIGINT NOT NULL, used BIGINT)",
+ "CREATE TABLE IF NOT EXISTS sessions (keyhash TEXT PRIMARY KEY, account TEXT REFERENCES accounts(id) ON DELETE CASCADE, expires BIGINT NOT NULL)"
+])await q(sql)
+for(const sql of [
+ "CREATE TABLE IF NOT EXISTS members (id TEXT PRIMARY KEY,name TEXT NOT NULL,handle TEXT UNIQUE NOT NULL,salt TEXT NOT NULL,digest TEXT NOT NULL)",
+ "CREATE TABLE IF NOT EXISTS member_sessions (keyhash TEXT PRIMARY KEY,account TEXT REFERENCES members(id),expires BIGINT NOT NULL)",
+ "CREATE TABLE IF NOT EXISTS tickets (code TEXT PRIMARY KEY,expires BIGINT NOT NULL)",
+ "CREATE TABLE IF NOT EXISTS rooms (id TEXT PRIMARY KEY,name TEXT NOT NULL,category INTEGER NOT NULL,owner TEXT NOT NULL,created BIGINT NOT NULL)",
+ "CREATE TABLE IF NOT EXISTS posts (id TEXT PRIMARY KEY,author TEXT NOT NULL,dest TEXT NOT NULL,body TEXT NOT NULL,stamp INTEGER,created BIGINT NOT NULL,seen INTEGER DEFAULT 0,edited INTEGER DEFAULT 0,gone INTEGER DEFAULT 0)",
+ "CREATE TABLE IF NOT EXISTS hidden (msg TEXT REFERENCES posts(id) ON DELETE CASCADE,person TEXT,PRIMARY KEY(msg,person))",
+ "CREATE TABLE IF NOT EXISTS viewed (msg TEXT REFERENCES posts(id) ON DELETE CASCADE,person TEXT,PRIMARY KEY(msg,person))",
+ "CREATE INDEX IF NOT EXISTS by_dest ON posts(dest,created)",
+ "CREATE INDEX IF NOT EXISTS by_author ON posts(author,created)"
+])await q(sql)
+let tail=Promise.resolve()
+function serial(fn){const run=tail.then(fn);tail=run.catch(()=>{});return run}
+async function transaction(fn){
+ await q(pg?'BEGIN':'BEGIN IMMEDIATE')
+ try{if(pg)await q('LOCK TABLE invites IN EXCLUSIVE MODE');const result=await fn();await q('COMMIT');return result}
+ catch(e){await q('ROLLBACK');throw e}
+}
+const mode=process.argv[2]
+if(mode==='invite'||mode==='status'){
+ await transaction(async()=>{
+  const [user]=await q('SELECT id,name,role,created FROM accounts')
+  if(user){console.log('Администратор зарегистрирован:',user.name,user.id);return}
+  if(mode==='status'){console.log('Администратор ещё не зарегистрирован.');return}
+  const code=token(),link=base+'/#invite='+code
+  await q('DELETE FROM invites')
+  await q('INSERT INTO invites(code,expires) VALUES($1,$2)',hash(code),Date.now()+day)
+  const qr=new QR(-1,0);qr.addData(link);qr.make()
+  const size=qr.modules.length+8
+  let path=''
+  qr.modules.forEach((row,y)=>row.forEach((v,x)=>{if(v)path+='M'+(x+4)+' '+(y+4)+'h1v1h-1z'}))
+  const out=pg?'/out':'data'
+  writeFileSync(out+'/invite.html','<!doctype html><meta charset=utf-8><title>Волна</title><style>body{background:#0b2232;color:white;text-align:center;font:18px system-ui}svg{width:min(380px,88vw);display:block;margin:20px auto}a{color:#74eadc;overflow-wrap:anywhere}</style><h2>Волна · Первый администратор</h2><p>Одно приглашение на 24 часа. Никому не пересылай.</p><svg viewBox="0 0 '+size+' '+size+'" shape-rendering="crispEdges"><rect width="100%" height="100%" fill="white"/><path d="'+path+'"/></svg><a rel="noreferrer" href="'+link+'">'+link+'</a>'+(pg?'':'<p>Локальный режим. Открой ссылку на этом компьютере.</p>'))
+  console.log('Приглашение создано на 24 часа.')
+ })
+ if(pg)await db.end();else db.close()
+}else{
+const files=new Map(['/','/app.js','/style.css','/rooms.html','/rooms.js'].map(p=>[p,readFileSync('public/'+(p==='/'?'index.html':p.slice(1)))]))
+const attempts=new Map()
+function fail(status,msg){throw Object.assign(Error(msg),{status})}
+const server=http.createServer(async(req,res)=>{
+ res.setHeader('Cache-Control','no-store');res.setHeader('Referrer-Policy','no-referrer')
+ res.setHeader('Content-Security-Policy',"default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; connect-src 'self'; img-src 'self' data:; base-uri 'none'; frame-ancestors 'none'; form-action 'none'")
+ res.setHeader('X-Content-Type-Options','nosniff')
+ const send=(status,obj)=>{res.writeHead(status,{'Content-Type':'application/json; charset=utf-8'});res.end(JSON.stringify(obj))}
+ try{
+ if(req.headers.host!==url.host)return send(403,{})
+ const p=req.url
+ if(req.method==='GET'&&files.has(p)){res.setHeader('Content-Type',({'/rooms.html':'text/html','/rooms.js':'text/javascript','/':'text/html','/style.css':'text/css','/app.js':'text/javascript'})[p]+'; charset=utf-8');return res.end(files.get(p))}
+ if(req.method!=='POST'||req.headers.origin!==base||req.headers['content-type']!=='application/json')return send(403,{})
+ let raw=''
+ req.setEncoding('utf8')
+ for await(const part of req){raw+=part;if(raw.length>12000)return send(413,{})}
+ let b;try{b=JSON.parse(raw);if(!b||typeof b!=='object'||Array.isArray(b))return send(400,{})}catch{return send(400,{})}
+ const sid=hash((req.headers.cookie||'').split('; ').find(x=>x.startsWith(cookie+'='))?.slice(cookie.length+1)||'')
+ const setCookie=(value,ttl)=>res.setHeader('Set-Cookie',cookie+'='+value+'; Path=/; HttpOnly; SameSite=Lax; Max-Age='+ttl+(secure?'; Secure':''))
+ const session=async()=> (await q("SELECT id,name,role FROM accounts a JOIN sessions s ON a.id=s.account WHERE s.keyhash=$1 AND s.expires>$2 UNION ALL SELECT id,name,'member' FROM members a JOIN member_sessions s ON a.id=s.account WHERE s.keyhash=$1 AND s.expires>$2",sid,Date.now()))[0]
+ const clear=async()=>{for(const table of ['sessions','member_sessions'])await q('DELETE FROM '+table+' WHERE keyhash=$1 OR expires<=$2',sid,Date.now())}
+ if(p==='/me')return send(200,{user:await serial(session)||null})
+ if(p==='/logout'){await serial(clear);setCookie('',0);return send(200,{})}
+ if(['/sync','/invite','/post','/modify','/room'].includes(p)){
+ const result=await serial(async()=>{
+ const me=await session()
+ if(!me)fail(401,'Войди заново')
+ const uid=me.id
+ if(p==='/invite'){
+  if(me.role!=='admin')fail(403,'Только для администратора')
+  const code=token(),link=base+'/#invite='+code
+  await q('DELETE FROM tickets WHERE expires<=$1',Date.now())
+  await q('INSERT INTO tickets VALUES($1,$2)',hash(code),Date.now()+day)
+  const qr=new QR(-1,0);qr.addData(link);qr.make()
+  return {link,qr:qr.modules}
+ }
+ if(p==='/room'){
+  if(![1,2].includes(b.category)||typeof b.name!=='string'||!b.name.trim()||b.name.length>60)fail(400,'Проверь название')
+  const id=randomUUID()
+  await q('INSERT INTO rooms VALUES($1,$2,$3,$4,$5)',id,b.name.trim(),b.category,uid,Date.now())
+  return {id}
+ }
+ const people=await q("SELECT id,name FROM accounts UNION ALL SELECT id,name FROM members")
+ const rooms=await q('SELECT * FROM rooms ORDER BY created,id')
+ const room=rooms.find(r=>r.id===b.dest)
+ const peer=people.some(u=>u.id===b.dest&&u.id!==uid)
+ if(p==='/sync'){
+  if(b.read&&peer)await q('UPDATE posts SET seen=1 WHERE dest=$1 AND author=$2 AND seen=0 AND NOT EXISTS(SELECT 1 FROM hidden WHERE msg=posts.id AND person=$1)',uid,b.dest)
+  if(b.read&&room){
+   await q('INSERT INTO viewed(msg,person) SELECT p.id,$1 FROM posts p WHERE p.dest=$2 AND p.author<>$1 AND NOT EXISTS(SELECT 1 FROM hidden WHERE msg=p.id AND person=$1) ON CONFLICT DO NOTHING',uid,b.dest)
+   await q('UPDATE posts SET seen=1 WHERE dest=$1 AND seen=0 AND EXISTS(SELECT 1 FROM viewed WHERE msg=posts.id)',b.dest)
+  }
+  const posts=await q('SELECT p.*,CASE WHEN EXISTS(SELECT 1 FROM viewed WHERE msg=p.id AND person=$1) THEN 1 ELSE 0 END AS viewedbyme FROM posts p WHERE (author=$1 OR dest=$1 OR dest IN (SELECT id FROM rooms)) AND NOT EXISTS(SELECT 1 FROM hidden WHERE msg=p.id AND person=$1) ORDER BY created,id',uid)
+  const snapshot={me,people,rooms,posts}
+  const version=hash(JSON.stringify(snapshot))
+  return b.version===version?{unchanged:true}:{...snapshot,version}
+ }
+ const body=typeof b.body==='string'?b.body.trim():''
+ if(p==='/post'){
+  if(!(peer||room)||room?.category===2&&room.owner!==uid)fail(403,'Нет доступа')
+  if(!body||body.length>1600||b.stamp!=null&&(!Number.isInteger(b.stamp)||b.stamp<0||b.stamp>=12))fail(400,'Проверь сообщение')
+  await q('INSERT INTO posts(id,author,dest,body,stamp,created) VALUES($1,$2,$3,$4,$5,$6)',randomUUID(),uid,b.dest,body,b.stamp??null,Date.now())
+  return {ok:true}
+ }
+ const [m]=await q('SELECT * FROM posts WHERE id=$1',b.id)
+ if(!m||!(m.author===uid||m.dest===uid||rooms.some(r=>r.id===m.dest)))fail(404,'Сообщение недоступно')
+ if(b.action==='hide')await q('INSERT INTO hidden VALUES($1,$2) ON CONFLICT DO NOTHING',m.id,uid)
+ else if(m.author!==uid||m.gone)fail(403,'Нет доступа')
+ else if(b.action==='edit'&&body&&body.length<=1600&&m.stamp==null)await q('UPDATE posts SET body=$1,edited=seen WHERE id=$2',body,m.id)
+ else if(b.action==='delete'){
+  if(m.seen)await q("UPDATE posts SET gone=1,edited=0,stamp=NULL,body='Сообщение удалено' WHERE id=$1",m.id)
+  else await q('DELETE FROM posts WHERE id=$1',m.id)
+ }else fail(400,'Проверь сообщение')
+ return {ok:true}
+ })
+ return send(200,result)
+ }
+ if(!['/register','/login'].includes(p))return send(404,{})
+ const ip=pg?req.headers['x-real-ip']:req.socket.remoteAddress
+ const now=Date.now();for(const [k,v] of attempts)if(v.until<=now)attempts.delete(k)
+ const rate=attempts.get(ip)||{until:now+60000,count:0};attempts.set(ip,rate)
+ if(++rate.count>10||attempts.size>500)return send(429,{error:'Повтори через минуту.'})
+ if(typeof b?.password!=='string'||b.password.length<15||b.password.length>128)fail(400,'Пароль должен содержать от 15 до 128 символов.')
+ const key=token()
+ await serial(async()=>{
+ const name=typeof b.name==='string'?b.name.trim().normalize('NFC'):'',handle=name.toLowerCase()
+ const [admin]=await q('SELECT * FROM accounts')
+ if(admin){
+ let id,table='member_sessions'
+ if(p==='/register'){
+  if(!name||name.length>32||/[\x00-\x1f]/.test(name))fail(400,'Укажи имя до 32 символов.')
+  if(typeof b.code!=='string'||!/^[-\w]{43}$/.test(b.code))fail(409,'Неверное приглашение')
+  const code=hash(b.code)
+  if(!(await q('SELECT code FROM tickets WHERE code=$1 AND expires>$2',code,Date.now())).length)fail(409,'Приглашение недействительно или уже использовано.')
+  if(handle===admin.name.normalize('NFC').toLowerCase()||(await q('SELECT id FROM members WHERE handle=$1',handle)).length)fail(409,'Имя занято. Выбери другое.')
+  const salt=randomBytes(16).toString('hex'),digest=(await kdf(b.password,salt)).toString('hex')
+  id=randomUUID()
+  await transaction(async()=>{
+   if(!(await q('DELETE FROM tickets WHERE code=$1 AND expires>$2 RETURNING code',code,Date.now())).length)fail(409,'Приглашение истекло')
+   await q('INSERT INTO members VALUES($1,$2,$3,$4,$5)',id,name,handle,salt,digest)
+   await clear()
+   await q('INSERT INTO member_sessions VALUES($1,$2,$3)',hash(key),id,Date.now()+7*day)
+  })
+ }else{
+  const owner=!name||handle===admin.name.normalize('NFC').toLowerCase()
+  const user=owner?admin:(await q('SELECT * FROM members WHERE handle=$1',handle))[0]
+  const proof=await kdf(b.password,user?.salt||'00'.repeat(16))
+  if(!user||!timingSafeEqual(proof,Buffer.from(user.digest,'hex')))fail(401,'Проверь имя и пароль.')
+  if(owner)table='sessions'
+  await clear()
+  await q('INSERT INTO '+table+' VALUES($1,$2,$3)',hash(key),user.id,Date.now()+7*day)
+ }
+ return
+ }
+ let id
+ if(p==='/register'){
+ const name=typeof b.name==='string'?b.name.trim():''
+ if(!name||name.length>32||/[\x00-\x1f]/.test(name))fail(400,'Укажи имя до 32 символов.')
+ const bad=()=>fail(409,'Приглашение недействительно, истекло или уже использовано.')
+ if(typeof b.code!=='string'||!/^[\w-]{43}$/.test(b.code))bad()
+ const code=hash(b.code)
+ if(!(await q('SELECT code FROM invites WHERE code=$1 AND used IS NULL AND expires>$2',code,Date.now())).length)bad()
+ const salt=randomBytes(16).toString('hex'), digest=(await kdf(b.password,salt)).toString('hex')
+ id=randomUUID()
+ await transaction(async()=>{
+ const n=Date.now()
+ if(!(await q('UPDATE invites SET used=$1 WHERE code=$2 AND used IS NULL AND expires>$1 RETURNING code',n,code)).length)bad()
+ await q("INSERT INTO accounts VALUES($1,$2,'admin',$3,$4,$5)",id,name,salt,digest,n)
+ await q('INSERT INTO sessions VALUES($1,$2,$3)',hash(key),id,n+7*day)
+ })
+ }else{
+ const [user]=await q("SELECT * FROM accounts WHERE role='admin'")
+ const proof=await kdf(b.password,user?.salt||'00'.repeat(16))
+ if(!user||!timingSafeEqual(proof,Buffer.from(user.digest,'hex')))fail(401,'Не удалось войти. Проверь пароль.')
+ await q('DELETE FROM sessions WHERE expires<=$1 OR keyhash=$2',Date.now(),sid)
+ await q('INSERT INTO sessions VALUES($1,$2,$3)',hash(key),user.id,Date.now()+7*day)
+ }
+ })
+ setCookie(key,604800);send(200,{ok:true})
+ }catch(e){send(e.status||500,{error:e.status?e.message:'Сервер временно недоступен.'})}
+})
+server.listen(pg?3000:Number(url.port),pg?'0.0.0.0':'127.0.0.1',()=>console.log('Волна',base))
+}

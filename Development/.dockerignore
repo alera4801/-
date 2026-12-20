@@ -1,0 +1,6 @@
+*
+!qr/
+!qr/**
+!public/
+!public/**
+!server.mjs

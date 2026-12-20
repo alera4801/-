@@ -1,0 +1,21 @@
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+body{margin:0;color:#f2fbff;background:#081923;font:16px/1.45 system-ui,sans-serif}
+#ocean{display:flex;position:relative;min-height:100vh;min-height:100dvh;isolation:isolate;padding:max(24px,env(safe-area-inset-top)) 24px max(24px,env(safe-area-inset-bottom))}
+.water{position:fixed;inset:0;pointer-events:none;overflow:hidden;z-index:-1;background:linear-gradient(165deg,#154654,#081923 80%)}
+.water:before,.water:after{content:'';position:absolute;inset:-18%;background:linear-gradient(112deg,transparent 23%,#a0ffef0a 28%,transparent 31%,#bbeeee18 39%,transparent 43%,#c6fff314 45%,transparent 48%,#acfff91b 62%,transparent 69%,#acfff910 73%,transparent 78%);animation:glow 14s ease-in-out infinite alternate}
+.water:after{animation:glow 18s -8s ease-in-out infinite alternate-reverse}
+@keyframes glow{from{transform:translateX(-4%);opacity:.4}to{transform:translateX(6%);opacity:.95}}
+.current{position:absolute;top:100%;animation:drift var(--time) linear infinite;animation-delay:var(--offset)}
+.current:before{display:block;content:'';width:var(--r);height:var(--r);border:1px solid #affffa;border-radius:50%}
+@keyframes drift{0%{opacity:0}10%{opacity:.34}40%{opacity:.26}75%{opacity:.12}100%{transform:translate3d(var(--dx),-100%,0);opacity:0}}
+@media(prefers-reduced-motion:reduce){.currents{display:none}.water:before,.water:after{animation:none}}
+#join{margin:auto;min-width:0;width:min(100%,360px);overflow-wrap:anywhere}
+h2{font-size:clamp(26px,7vw,34px);line-height:1.15;margin:14px 0}
+p{font-size:15px;color:#c7dce5;margin:10px 0 22px}
+label{display:block;font-size:14px;font-weight:600;color:#a8e7df}
+input,button{display:block;width:100%;font:inherit;font-size:16px;min-height:54px}
+input{padding:10px 15px;border-radius:16px;background:#0b2232da;border:1px solid #568289;color:white;margin:6px 0 14px;font-weight:400}
+button{border:none;background:linear-gradient(130deg,#78ede1,#39cbd0);border-radius:28px;color:#082834;margin-top:24px;font-weight:650;cursor:pointer}
+:focus-visible{outline:2px solid #89fff3;outline-offset:3px}
+#status{color:#ffd7b1}.small{font-size:13px;color:#afd2de}button:disabled{opacity:.55}

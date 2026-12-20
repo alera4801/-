@@ -1,0 +1,51 @@
+main .tools button.logo{min-height:48px;display:flex;align-items:center;gap:8px}
+main .tools button.logo svg{width:26px;height:26px;margin:0;color:#49e0db;fill:currentColor;stroke:none}
+main:not(.open) .scroll{transition:margin-left .28s ease}
+main:has(#sheet.profileDrawer[open]) .scroll{margin-left:var(--drawerWidth);overflow-x:hidden}
+main:has(#sheet.profileDrawer[open]) .row{padding-inline:10px;gap:9px;min-width:0}
+main:has(#sheet.profileDrawer[open]) .row .right{display:none}
+main:has(#sheet.profileDrawer[open]) .row .mid{min-width:0;overflow:hidden}
+#sheet.profileDrawer[open]{box-sizing:border-box;position:fixed;inset:var(--drawerTop) auto 0 var(--drawerLeft);margin:0;width:var(--drawerWidth);max-width:none;height:calc(100dvh - var(--drawerTop));max-height:none;display:flex;flex-direction:column;padding:0 12px max(16px,env(safe-area-inset-bottom));background:linear-gradient(165deg,#123441,#0b202e 40%,#091925);color:#effcff;overflow:auto;border:none;border-right:1px solid #68f2e52b;border-radius:0 20px 0 0;box-shadow:8px 8px 26px #00111e55;animation:drawIn .26s cubic-bezier(.2,.8,.2,1)}
+#sheet.profileDrawer::backdrop{background:#010e183d}
+#sheet.profileDrawer>*{flex-shrink:0}
+#sheet.profileDrawer .sheetTop{height:34px;margin:0;position:relative;display:flex;align-items:center}
+#sheet.profileDrawer .sheetTop b{position:absolute;left:calc(var(--tabCenter) - 12px);transform:translateX(-50%);font:600 14px system-ui;color:#91f5ea}
+#sheet.profileDrawer button{margin:0;display:flex;align-items:center;justify-content:flex-start;gap:11px;width:100%;min-height:50px;border:none;border-radius:14px;background:none;color:#edfaff;font:500 14px/1.35 system-ui;text-align:left;padding:9px 7px}
+#sheet.profileDrawer button svg{width:21px;height:21px;flex:none;stroke:#77e6db;fill:none;stroke-linecap:round;stroke-linejoin:round;stroke-width:1.75}
+#sheet.profileDrawer .sheetTop button{position:absolute;right:-8px;top:0;width:48px;height:48px;justify-content:center;padding:0 0 12px}
+#sheet.profileDrawer #identity{display:flex;flex-direction:column;align-items:center;text-align:center;margin:15px 0 12px;padding:8px 0 19px;border-bottom:1px solid #9deee521;gap:9px;background:none;animation:drawIn .38s ease}
+#sheet.profileDrawer #identity>div{max-width:100%}
+#sheet.profileDrawer #profileFace .pic{width:76px;height:76px;font-size:30px}
+#sheet.profileDrawer #identity p{margin:0;line-height:1.4}
+#sheet.profileDrawer #account{color:white;font-size:19px;font-weight:650}
+#sheet.profileDrawer #profileTag{color:#7eeadd;font-size:14px}
+#sheet.profileDrawer #role{font-size:12px;color:#a6bbc9}
+#sheet.profileDrawer #out,#sheet.profileDrawer #out svg{color:#ffb6ae;stroke:currentColor}
+#sheet.profileDrawer button:is(:hover,:active,:focus-visible){background:#54dbd617}
+#sheet.profileDrawer .drawerTech{margin-top:auto;padding-top:24px;color:#acc4ce;font:12px/1.6 system-ui;text-align:center}
+#sheet.profileDrawer #networkInfo{font:inherit;color:inherit;margin:0}
+#sheet.profileDrawer .drawerTech small{display:block;font:11px/1.4 system-ui;margin-top:12px;color:#91aab8}
+#sheet.profileDrawer .drawerTech div[role=status]{font-size:12px!important;padding:10px!important;overflow-wrap:anywhere}
+@keyframes drawIn{from{transform:translateX(-100%);opacity:.2}}
+@media(prefers-reduced-motion:reduce){#sheet.profileDrawer[open],#sheet.profileDrawer #identity,main:not(.open) .scroll{animation:none;transition:none}}
+main #sheet.profileDrawer[open]{max-height:none!important;height:calc(100dvh - var(--drawerTop))!important;padding:0 12px max(16px,env(safe-area-inset-bottom))!important;border-radius:0 18px 0 0!important;box-sizing:border-box!important;margin:0!important}
+main #sheet.profileDrawer .sheetTop{height:34px!important;min-height:34px!important;margin:0!important;padding:0!important}
+main #sheet.profileDrawer .sheetTop b{left:calc(var(--tabCenter) - 13px)!important}
+main #sheet.profileDrawer .drawerTech small{letter-spacing:normal!important;text-transform:none!important}
+main #sheet.profileDrawer #editProfile{font:500 14px/1.35 system-ui!important;border-radius:14px!important}
+main #sheet.profileDrawer .sheetTop button:focus:not(:focus-visible){outline:none}
+main:has(#sheet.profileDrawer[open]) .tabs{visibility:hidden}
+main #sheet.profileDrawer .sheetTop{height:46px!important;min-height:46px!important}
+main #sheet.profileDrawer .sheetTop button{padding:0;min-height:48px}
+main #sheet.profileDrawer #identity{margin-top:8px}
+main #sheet.profileDrawer .sheetTop button:focus-visible{outline:2px solid #65dfda;outline-offset:-5px}
+main #sheet.profileDrawer:focus{outline:none}
+main #sheet.profileDrawer,main #sheet.profileDrawer *{letter-spacing:normal!important;word-spacing:normal!important}
+main #sheet.profileDrawer #identity{align-items:flex-end!important;text-align:right!important;padding-inline:9px!important}
+main #sheet.profileDrawer #identity p{text-align:right!important}
+main #sheet.profileDrawer>button{display:flex!important;flex-direction:row-reverse;justify-content:flex-start!important;text-align:right!important;padding-inline:9px!important;gap:10px}
+main #sheet.profileDrawer>button span{text-align:right;text-wrap:balance}
+main #sheet.profileDrawer .drawerTech{text-align:right;padding-inline:9px}
+main #sheet.profileDrawer .drawerTech :is(small,p,div){text-align:right!important}
+main #sheet.profileDrawer .drawerTech div[role=status]{margin-inline:-9px!important;padding-inline:9px!important}
+main #sheet.profileDrawer #editProfile{font-size:14px!important}

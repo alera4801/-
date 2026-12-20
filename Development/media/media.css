@@ -1,0 +1,57 @@
+#bottom,.open #bottom,footer{overflow:visible}
+#send{touch-action:none;position:relative;z-index:5}
+#send img,.modeFan img,.postClip img{display:block;width:48px;height:48px;pointer-events:none}
+.modeFan{position:absolute;right:0;bottom:0;z-index:8}
+.modeFan[hidden],#bottom form[hidden]{display:none!important}
+footer .modeFan button{position:absolute;width:52px;height:52px;border:2px solid #163b49;box-shadow:0 6px 18px #01162099;right:0;bottom:0;background:#163b49;padding:0;border-radius:50%;touch-action:none;animation:openMode .22s cubic-bezier(.16,.88,.36,1) both}
+.modeFan button.hot,.modeFan button:focus-visible{outline:3px solid #76f4df;outline-offset:3px}
+.modeFan button:first-child{--mx:-99px;--my:-26px}
+.modeFan button:last-child{--mx:-26px;--my:-99px}
+@keyframes openMode{from{transform:rotate(50deg) translate(0,0) scale(.5);opacity:0}to{transform:rotate(0) translate(var(--mx),var(--my)) scale(1);opacity:1}}
+.clipRecorder{background:#071f2b;padding:6px 8px calc(7px + env(safe-area-inset-bottom));border-top:1px solid #1f4955}
+.recBar,.recPill,.voiceMeter,.recTime{display:flex;align-items:center}
+.recBar{background:#0d3543;border-radius:35px;padding:7px 8px 7px 0;gap:4px}
+.recPill{border-radius:29px;min-width:0;background:#062532;flex:1;justify-content:space-between;padding-left:9px}
+.recBar button,.clipMsg button{min-width:48px;min-height:48px;padding:0;color:#edffff;background:transparent;display:grid;place-items:center;flex:none}
+.recBar .trashClip{color:#ff9799}
+.recBar .postClip{border-radius:50%;background:#193946}
+.recBar button:disabled{opacity:.55}
+.recTime,.clipDuration,.soundSeek{font:500 14px/1.2 system-ui;font-variant-numeric:tabular-nums;color:#f2ffff}
+.recTime{gap:5px}
+.recTime:before{content:"";width:8px;height:8px;border-radius:50%;background:#83a8af}
+[data-phase=recording] .recTime:before,.recRed{background:#ff8f92}
+.recRed{height:18px;width:18px;border-radius:50%}
+.voiceMeter{height:52px;min-width:0;flex:1;justify-content:center;gap:clamp(1px,.55vw,3px);margin-left:7px}
+.voiceMeter i{background:#56e8da;flex:1;max-width:5px;border-radius:6px}
+.voiceMeter b{width:13px;height:17px;clip-path:polygon(0 50%,100% 0,82% 50%,100% 100%);background:#56e8da}
+.clipNote{text-align:center;font:13px/18px system-ui;color:#b5e3e7;margin:4px 0 7px}
+.clipNote:empty{display:none}
+.roundPreview,.clipDisk{position:relative;border-radius:50%;aspect-ratio:1;background:conic-gradient(#4ee5dc var(--pos,0deg),#356371 0);padding:3px;box-sizing:border-box}
+.roundPreview{position:absolute;bottom:calc(100% + 10px);right:6%;width:min(66vw,270px,48dvh);z-index:5;box-shadow:0 5px 25px #001721aa}
+.roundPreview video,.clipDisk video{width:100%;height:100%;border-radius:50%;object-fit:cover;background:#082634;border:2px solid #06232c;box-sizing:border-box;display:block}
+.roundPreview video{position:absolute;inset:3px;width:calc(100% - 6px);height:calc(100% - 6px)}
+.roundPreview video:not([src]){transform:scaleX(-1)}
+[data-phase=ready] .roundPreview,[data-phase=waiting] .roundPreview{display:none}
+.open .chat .clipMsg{flex:none;display:grid;position:relative;box-sizing:border-box;align-items:center;white-space:normal;touch-action:pan-y pinch-zoom;user-select:none;max-width:96%;min-width:0}
+.open .chat .clipMsg.mine{align-self:flex-end}
+.open .chat .soundMsg{background:#10414e;border-radius:23px;width:min(340px,96%);grid-template-columns:48px 30% minmax(60px,1fr);gap:0 9px;padding:10px 14px 5px 12px}
+.open .chat .soundMsg.mine{background:#105260}
+.clipMsg strong{grid-column:1/-1;margin:0 5px 5px}
+.clipMsg .clipPlay{width:48px;height:48px;background:#34dedb;border-radius:50%;color:#052d38}
+.clipMsg.loading .clipPlay{opacity:.6}
+.soundMsg>svg{width:100%;max-height:58px}
+.soundMsg>svg rect{transform-box:fill-box;transform-origin:center}
+.soundSeek>div{display:flex;justify-content:space-between}
+.soundSeek input{width:100%;min-width:0;display:block;accent-color:#34dedb;margin:0;height:32px;padding:0;background:none;touch-action:none}
+.soundMsg time,.circleMsg time{grid-column:1/-1;justify-self:end;align-self:end;margin:0;font:12px system-ui;min-height:18px}
+.clipMsg .clipMenu{position:absolute;left:8px;bottom:-6px;font-size:13px;letter-spacing:1px;color:#afd6d8;min-height:32px}
+.open .chat .circleMsg,.open .chat .circleMsg.mine{width:min(68vw,270px);background:none;box-shadow:none;padding:0}
+.clipDisk{width:100%;overflow:hidden;grid-column:1/-1}
+.clipDisk video{position:absolute;inset:3px;width:calc(100% - 6px);height:calc(100% - 6px)}
+.clipDisk .clipPlay{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);background:#05252cba;color:white}
+.clipMsg.playing .clipDisk .clipPlay{opacity:0}
+.clipDisk .clipDuration{position:absolute;bottom:6%;left:50%;transform:translateX(-50%);padding:5px 12px;background:#052631e6;border-radius:22px;pointer-events:none}
+.circleMsg .clipMenu{bottom:3px;left:20px;background:#052631cc;border-radius:20px}
+.circleMsg time{margin:5px 8px 0}
+@media(prefers-reduced-motion:reduce){footer .modeFan button{animation-duration:1ms}}
+.clipNote .reviewClip{background:#15444f;border:0;border-radius:24px;color:#90f4ee;min-height:48px;padding:0 20px;font:500 15px system-ui}

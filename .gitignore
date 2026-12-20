@@ -1,25 +1,50 @@
-# This repository starts with a reviewed, minimal public set.
-# Add source files deliberately after checking for local data and secrets.
-/*
-!/.gitignore
-!/README.md
-
-# Local and sensitive material (also applies if the allowlist is expanded).
+﻿# Local state and secrets
+Backups/
 **/.env
 **/.env.*
 **/private/
 **/data/
-**/Backups/
-**/node_modules/
-**/.gradle/
-**/build/
-**/out/
 **/*.dump
 **/*.sql
+**/*.sqlite*
 **/*.key
 **/*.pem
 **/*.p12
 **/*.pfx
+**/Caddyfile
+**/Caddyfile.bak
+
+# Dependencies, generated output and local tools
+**/node_modules/
+**/.gradle/
+**/build/
+**/out/
+Development/android/tools/
+**/__pycache__/
+**/.cache/
+**/*.log
+**/*-tail.txt
+
+# Downloaded and built artifacts
+APK/
 **/*.apk
 **/*.zip
-**/*.bak
+**/*.jmod
+**/*.jar
+**/*.class
+**/*.dll
+**/*.exe
+**/*.der
+
+# Editor and OS files
+.vs/
+.vscode/
+.idea/
+*.user
+*.swp
+Thumbs.db
+.DS_Store
+Development/*.png
+Development/*/*.png
+Development/android/preview.png
+Development/android/alerts-main.txt

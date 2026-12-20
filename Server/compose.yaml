@@ -1,0 +1,49 @@
+name: volna
+services:
+  db:
+    image: postgres:17-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: volna
+      POSTGRES_USER: volna
+      POSTGRES_PASSWORD: ${DB_PASS:?}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U volna -d volna"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+  app:
+    build: .
+    restart: unless-stopped
+    environment:
+      PGHOST: db
+      PGUSER: volna
+      PGDATABASE: volna
+      PGPASSWORD: ${DB_PASS:?}
+      ORIGIN: https://${LAN_IP:?}:8443
+    depends_on:
+      db:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD","node","-e","require('http').get({host:'127.0.0.1',port:3000,headers:{host:new URL(process.env.ORIGIN).host}},r=>process.exit(r.statusCode===200?0:1))"]
+      interval: 5s
+      timeout: 4s
+      retries: 12
+  proxy:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    environment:
+      LAN_IP: ${LAN_IP:?}
+    depends_on:
+      app:
+        condition: service_healthy
+    ports:
+      - "${LAN_IP}:8443:8443"
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - tls:/data
+volumes:
+  pgdata:
+  tls:
