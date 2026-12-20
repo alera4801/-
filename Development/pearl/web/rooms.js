@@ -330,6 +330,32 @@ function search(on){roomButton();
  nav.innerHTML='<div><small>ВОЛНА</small><h1>'+labels[tab]+'</h1></div>';rows()
 }
 let renderedText=new Map()
+let pressTimer
+function cancelPress(){clearTimeout(pressTimer)}
+function textTarget(event){
+ const el=event.target.closest('[data-message]')
+ const entry=renderedText.get(el?.dataset.message)
+ return entry&&entry.el===el?entry:null
+}
+function openText(entry){
+ if(active>=0&&entry?.el.isConnected&&!drag?.locked&&performance.now()>blockedTap)
+  messageMenu(active,entry.m)
+}
+box.addEventListener('pointerdown',event=>{
+ cancelPress()
+ const entry=textTarget(event)
+ if(entry&&event.isPrimary&&event.button===0&&!event.target.closest('.quote'))
+  pressTimer=setTimeout(()=>openText(entry),470)
+})
+for(const name of ['pointerup','pointercancel','pointerleave','scroll'])box.addEventListener(name,cancelPress,{passive:true})
+box.addEventListener('pointermove',()=>{if(drag?.locked)cancelPress()},{passive:true})
+for(const name of ['click','contextmenu'])box.addEventListener(name,event=>{
+ const entry=textTarget(event)
+ if(!entry)return
+ if(name==='contextmenu')event.preventDefault()
+ cancelPress()
+ if(!sheet.open)openText(entry)
+})
 function messages(keep=false){
  const i=active,offset=box.scrollTop,atEnd=box.scrollHeight-offset-box.clientHeight<8;
  const nodes=[],nextText=new Map()
@@ -346,13 +372,6 @@ function messages(keep=false){
   if(Number.isInteger(id)&&pack[id]){el.classList.add('stamp');el.append(stickerImage(id,!m[7]&&id<oldPack.length))}else pearlText(el,v);
   if(m[9]){const who=document.createElement('strong');who.textContent=m[9];el.prepend(who)}
   const tm=document.createElement('time');tm.textContent=(edited?'изменено · ':'')+t;if(me&&!m[5])tm.insertAdjacentHTML('beforeend',receipt(m));el.append(tm);
-  const open=()=>{if(!drag?.locked&&performance.now()>blockedTap)messageMenu(i,m)};
-  let hold;
-  const clear=()=>clearTimeout(hold);
-  el.onpointerdown=e=>{if(e.isPrimary&&e.button===0)hold=setTimeout(open,470)};
-  el.onpointermove=e=>{if(drag?.locked)clear()};el.onpointerup=el.onpointercancel=el.onpointerleave=clear;
-  el.oncontextmenu=e=>{e.preventDefault();clear();open()};
-  el.onclick=()=>{clear();open()};
   decorateMessage(el,m)
   nextText.set(m[8],{el,m})
   nodes.push(el)
@@ -413,6 +432,8 @@ function startMotion(from,to,ms,done){
  motion.onfinish=()=>{clearMotion();done?.()}
 }
 function changeScreen(){
+ cancelPress()
+ renderedText.clear()
  if(replyDraft)clearReply()
  recorderUI?.exit();stopMedia();closeFan();closePearls()
  resetSlide()

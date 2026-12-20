@@ -1,7 +1,7 @@
 const {chromium}=require('playwright')
 const assert=require('node:assert/strict')
 async function test(){
-  const browser=await chromium.launch({channel:process.env.BROWSER_CHANNEL||'msedge'})
+  const browser=await chromium.launch({channel:process.env.BROWSER_CHANNEL||'msedge',headless:!process.env.HEADED})
   try{
     const errors=[]
     let sockets=0
@@ -18,6 +18,31 @@ async function test(){
     }
     const a=await open('Маяк','Коралл')
     const b=await open('Коралл','Маяк')
+    if(process.env.PROFILE){
+      await b.waitForFunction(()=>live&&active>=0&&!motion)
+      const session=await b.context().newCDPSession(b)
+      await session.send('Performance.enable')
+      async function sample(label){
+        const {metrics}=await session.send('Performance.getMetrics')
+        const get=k=>metrics.find(m=>m.name===k).value
+        console.log(label,{heapMiB:+(get('JSHeapUsedSize')/1048576).toFixed(2),nodes:get('Nodes'),listeners:get('JSEventListeners')})
+      }
+      await session.send('HeapProfiler.collectGarbage')
+      await sample('baseline')
+      for(const size of [500,2000,5000,0]){
+        const elapsed=await b.evaluate(n=>{
+          window.originalList??=state[active].m
+          state[active].m=n?Array.from({length:n},(_,i)=>[String(i).padEnd(500,'x'),true,'10:00',null,false,false,false,1,'profile-'+i,'',true,false,null,null,[],null]):window.originalList
+          const start=performance.now()
+          messages()
+          return Math.round(performance.now()-start)
+        },size)
+        if(size)assert.equal(await b.locator('.scroll > .msg').count(),size)
+        await sample(size+' rows '+elapsed+'ms')
+        await session.send('HeapProfiler.collectGarbage')
+        await sample('after GC')
+      }
+    }
     async function send(from,to){
       const value='QA-'+Date.now()
       await from.locator('footer input').fill(value)
