@@ -1,0 +1,25 @@
+# This repository starts with a reviewed, minimal public set.
+# Add source files deliberately after checking for local data and secrets.
+/*
+!/.gitignore
+!/README.md
+
+# Local and sensitive material (also applies if the allowlist is expanded).
+**/.env
+**/.env.*
+**/private/
+**/data/
+**/Backups/
+**/node_modules/
+**/.gradle/
+**/build/
+**/out/
+**/*.dump
+**/*.sql
+**/*.key
+**/*.pem
+**/*.p12
+**/*.pfx
+**/*.apk
+**/*.zip
+**/*.bak
