@@ -53,8 +53,8 @@ public class MainActivity extends BridgeActivity {
                 android.net.Uri uri=request.getUrl();
                 String path=uri.getEncodedPath();
                 if("GET".equals(request.getMethod()) && origin.equals(uri.getScheme()+"://"+uri.getEncodedAuthority())
-                        && path!=null && java.util.Arrays.asList("/","/rooms.html","/rooms.js","/app.js","/style.css").contains(path)){
-                    String mime=path.endsWith(".js")?"application/javascript":path.endsWith(".css")?"text/css":"text/html";
+                        && path!=null && java.util.Arrays.asList("/","/rooms.html","/rooms.js","/app.js","/style.css","/emoji.json").contains(path)){
+                    String mime=path.endsWith(".json")?"application/json":path.endsWith(".js")?"application/javascript":path.endsWith(".css")?"text/css":"text/html";
                     try{
                         InputStream file=getAssets().open("mobile/"+(path.equals("/")?"index.html":path.substring(1)));
                         java.util.HashMap<String,String> headers=new java.util.HashMap<>();

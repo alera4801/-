@@ -31,6 +31,10 @@ function unpackChat(x){
  const dialog=p=>p.dest===who?p.author:p.dest
  const ordered=x.posts.slice().sort((a,b)=>Number(a.created)-Number(b.created)||a.id.localeCompare(b.id))
  displayPosts=new Map(ordered.map(p=>[p.id,{...p}]))
+ for(const [key,blob] of mediaCache){
+  const post=displayPosts.get(key.split(':')[1])
+  if(!post||post.gone){mediaCache.delete(key);mediaBytes-=blob.size}
+ }
  reactionPosts.clear()
  const votes=new Map()
  for(const p of displayPosts.values()){
@@ -73,32 +77,77 @@ function mobileComposer(send,field){
  const tabs=document.createElement('div')
  tabs.className='emojiTabs'
  const faces=[...grid.children]
- const standard=Array.from('😀😃😄😁😆😅🤣😊😇🙂😉😍🥰😘😋😜🤔🤭🥹😮😢😭😡👍👎👏🙌🙏🤝💪🔥💙💚💜💛💕🌊🐬🐳🐠🫧🌸🌞🎉🎁✨💯✅')
- const emoji=standard.map(value=>{
-  const b=document.createElement('button')
-  b.type='button';b.textContent=value
-  b.onclick=()=>{
-   if(field.value.length+value.length-field.selectionEnd+field.selectionStart>field.maxLength)return
-   field.setRangeText(value,field.selectionStart,field.selectionEnd,'end')
-   field.dispatchEvent(new Event('input',{bubbles:true}))
-   field.scrollLeft=field.scrollWidth
+ const stickers=[...tray.children]
+ const search=document.createElement('input'),group=document.createElement('select')
+ search.type='search';search.placeholder='Поиск эмодзи';search.setAttribute('aria-label',search.placeholder)
+ search.onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();search.blur()}}
+ group.setAttribute('aria-label','Категория')
+ group.add(new Option('Все',''));group.add(new Option('Недавние','recent'))
+ const tools=document.createElement('div')
+ tools.className='emojiTools';tools.append(search,group)
+ let data,rows=[],index=0
+ const recent=()=>[...new Set(Array.from(localStorage.volnaRecent?.split('|')||[]).filter(Boolean))]
+ function insert(value){
+  if(field.value.length+value.length-field.selectionEnd+field.selectionStart>field.maxLength)return
+  field.setRangeText(value,field.selectionStart,field.selectionEnd,'end')
+  field.dispatchEvent(new Event('input',{bubbles:true}))
+  field.scrollTop=field.scrollHeight
+  localStorage.volnaRecent=[value,...recent().filter(v=>v!==value)].slice(0,32).join('|')
+ }
+ function appendPage(){
+  const page=document.createDocumentFragment()
+  for(const [value,label] of rows.slice(index,index+48)){
+   const b=document.createElement('button')
+   b.type='button';b.textContent=value;b.setAttribute('aria-label',label)
+   b.onclick=()=>insert(value);page.append(b)
   }
-  return b
- })
- const items=[[...faces,...emoji],[...tray.children]]
+  index+=48;grid.append(page)
+ }
+ function renderEmoji(){
+  if(grid.dataset.tab!=='0')return
+  const query=search.value.toLowerCase().trim(),category=group.value
+  grid.querySelectorAll(':scope>button,:scope>p').forEach(el=>el.remove())
+  if(!query&&!category)grid.append(...faces)
+  if(!data)return
+  const list=category==='recent'?recent().map(v=>data.byValue.get(v)).filter(Boolean):data.entries
+  rows=list.filter(([v,label,g,tags])=>
+   (!category||category==='recent'||String(g)===category)&&(!query||(v+' '+label+' '+tags).includes(query)))
+  index=0;grid.scrollTop=0;appendPage()
+  if(!rows.length){
+   const note=document.createElement('p')
+   note.textContent=category==='recent'?'Пока нет недавних эмодзи':'Ничего не найдено'
+   grid.append(note)
+  }
+ }
+ search.oninput=group.onchange=renderEmoji
+ grid.onscroll=()=>{
+  if(grid.dataset.tab==='0'&&index<rows.length&&grid.scrollHeight-grid.scrollTop-grid.clientHeight<140)appendPage()
+ }
+ async function loadEmoji(){
+  if(data)return
+  try{
+   const catalog=await emojiCatalog()
+   if(data||!grid.isConnected)return
+   data=catalog
+   for(const g of data.groups)group.add(new Option(g.message,String(g.order)))
+   renderEmoji()
+  }catch{hint('Не удалось открыть каталог эмодзи')}
+ }
  const buttons=['Эмодзи','Стикеры'].map((label,i)=>{
   const btn=document.createElement('button')
   btn.type='button';btn.textContent=label;tabs.append(btn)
   btn.onclick=()=>{
    buttons.forEach((b,k)=>b.setAttribute('aria-pressed',String(i===k)))
-   grid.replaceChildren(tabs,...items[i]);grid.dataset.tab=String(i);grid.scrollTop=0
+   grid.dataset.tab=String(i);grid.scrollTop=0
+   grid.replaceChildren(tabs,...(i?stickers:[tools]))
+   if(!i)renderEmoji()
   }
   return btn
  })
  buttons[0].click()
- for(const b of items[1])b.addEventListener('click',closePearls)
+ for(const b of stickers)b.addEventListener('click',closePearls)
  const original=em.onclick
- em.onclick=()=>{original();dock()}
+ em.onclick=()=>{original();if(!grid.hidden)loadEmoji();dock()}
  em.setAttribute('aria-label','Эмодзи и стикеры')
  footer.prepend(em)
  field.after(photo)
@@ -173,4 +222,63 @@ function bindRecordSwitch(footer,form,field){
   window.addEventListener('pointercancel',end,true)
   window.addEventListener('blur',abort)
  }
+}
+
+let catalogPromise
+function emojiCatalog(){
+ return catalogPromise??=fetch('/emoji.json').then(r=>r.json()).then(data=>{
+  data.byValue=new Map(data.entries.map(row=>[row[0],row]))
+  return data
+ }).catch(e=>{catalogPromise=null;throw e})
+}
+function lowData(){
+ const c=navigator.connection
+ return !!(c?.saveData||['slow-2g','2g','3g'].includes(c?.effectiveType))
+}
+async function compressPhoto(canvas){
+ const small=lowData(),budget=(small?240:640)*1024
+ let blob
+ for(const quality of small?[.77,.65,.55]:[.86,.76,.66]){
+  blob=await new Promise(resolve=>canvas.toBlob(resolve,'image/jpeg',quality))
+  if(!blob||blob.size<=budget)break
+ }
+ return blob
+}
+
+// Keep authenticated media in memory only. Limit simultaneous downloads.
+const mediaCache=new Map(),pendingMedia=new Map(),waitingMedia=[]
+let mediaBytes=0,downloads=0
+const mediaLimit=12*1024*1024
+function pumpMedia(){
+ while(downloads<3&&waitingMedia.length){
+  downloads++
+  waitingMedia.shift()().finally(()=>{downloads--;pumpMedia()})
+ }
+}
+function mediaBlob(key){
+ const hit=mediaCache.get(key)
+ if(hit){
+  mediaCache.delete(key);mediaCache.set(key,hit)
+  return Promise.resolve(hit)
+ }
+ if(pendingMedia.has(key))return pendingMedia.get(key)
+ const job=new Promise((resolve,reject)=>{
+  waitingMedia.push(async()=>{
+   try{
+    const blob=await (await mediaFetch(key)).blob()
+    const post=displayPosts.get(key.split(':')[1])
+    if(blob.size<=mediaLimit&&post&&!post.gone){
+     mediaCache.set(key,blob);mediaBytes+=blob.size
+     while(mediaBytes>mediaLimit){
+      const oldest=mediaCache.keys().next().value
+      mediaBytes-=mediaCache.get(oldest).size;mediaCache.delete(oldest)
+     }
+    }
+    resolve(blob)
+   }catch(e){reject(e)}
+   finally{pendingMedia.delete(key)}
+  })
+ })
+ pendingMedia.set(key,job);pumpMedia()
+ return job
 }

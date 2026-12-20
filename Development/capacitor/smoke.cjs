@@ -11,7 +11,7 @@ async function test(){
       const page=await browser.newPage({viewport:name==='Маяк'?{width:390,height:844}:{width:320,height:640},hasTouch:true,isMobile:true})
       page.setDefaultTimeout(6000)
       if(mobile)await page.context().grantPermissions(['local-network-access'],{origin:'http://127.0.0.1:8787'})
-      if(mobile)await page.route(/^http:\/\/127\.0\.0\.1:8787\/(rooms\.(js|html)|style\.css)$/,r=>r.fulfill({path:require('node:path').join(mobile,new URL(r.request().url()).pathname.slice(1))}))
+      if(mobile)await page.route(/^http:\/\/127\.0\.0\.1:8787\/(rooms\.(js|html)|style\.css|emoji\.json)$/,r=>r.fulfill({path:require('node:path').join(mobile,new URL(r.request().url()).pathname.slice(1))}))
       page.on('pageerror',e=>errors.push(e.name))
       page.on('websocket',ws=>ws.on('framereceived',()=>sockets++))
       await page.goto('http://127.0.0.1:8787/')
@@ -31,11 +31,23 @@ async function test(){
           return r.width>=48&&r.left>=0&&r.right<=innerWidth&&r.bottom<=innerHeight
         })))
         await page.tap('#emojiBtn')
+        await page.waitForFunction(()=>document.querySelectorAll('#pearlGrid>button').length>48)
+        assert(await page.locator('#pearlGrid>button').count()<90)
+        await page.locator('#pearlGrid').evaluate(g=>g.scrollTop=g.scrollHeight)
+        await page.waitForFunction(()=>document.querySelectorAll('#pearlGrid>button').length>90)
+        await page.locator('#pearlGrid').evaluate(g=>g.scrollTop=0)
+        await page.fill('.emojiTools input','дельфин')
+        await page.locator('#pearlGrid>button').filter({hasText:'🐬'}).first().tap()
+        await page.fill('.emojiTools input','')
+        await page.selectOption('.emojiTools select','recent')
+        await page.locator('#pearlGrid>button').filter({hasText:'🐬'}).first().waitFor()
+        await page.selectOption('.emojiTools select','')
         await page.tap('#pearlGrid>button')
         assert(await page.inputValue('footer :is(input,textarea)'))
         for(const label of ['Стикеры','Эмодзи']){
           await page.getByText(label,{exact:true}).filter({visible:true}).last().tap()
           await page.locator('#pearlGrid>button').first().waitFor()
+          if(label==='Стикеры')assert(await page.locator('#pearlGrid>button img').evaluateAll(imgs=>imgs.length>0&&imgs.every(img=>Math.abs(img.offsetWidth-img.offsetHeight)<2&&img.offsetWidth>=84)))
         }
         await page.fill('footer :is(input,textarea)','')
         await page.tap('footer :is(input,textarea)')
@@ -168,6 +180,43 @@ async function test(){
       return [r.status,r.headers.get('content-type'),(await r.blob()).size]
     },upload.id)
     assert.deepEqual(download,[200,'image/jpeg',upload.size])
+    if(mobile){
+      await b.waitForFunction(id=>displayPosts.has(id),upload.id)
+      const result=await b.evaluate(async id=>{
+        const key='get:'+id
+        await pendingMedia.get(key)
+        if(mediaCache.has(key)){mediaBytes-=mediaCache.get(key).size;mediaCache.delete(key)}
+        const original=mediaFetch
+        let requests=0
+        mediaFetch=(meta,...rest)=>{if(meta===key)requests++;return original(meta,...rest)}
+        try{
+          await Promise.all([mediaBlob(key),mediaBlob(key)])
+          await mediaBlob(key)
+        }finally{mediaFetch=original}
+        const c=document.createElement('canvas')
+        c.width=1920;c.height=1080
+        const ctx=c.getContext('2d'),image=ctx.createImageData(c.width,c.height)
+        for(let i=0;i<image.data.length;i+=4){
+          const shade=(i/4%1920)/10+Math.random()*40
+          image.data.set([shade,shade,shade,255],i)
+        }
+        ctx.putImageData(image,0,0)
+        const originalData=lowData,sizes=[]
+        try{
+          for(const low of [false,true]){
+            lowData=()=>low
+            const photo=document.createElement('canvas')
+            photo.width=low?1080:1600;photo.height=photo.width*9/16
+            photo.getContext('2d').drawImage(c,0,0,photo.width,photo.height)
+            sizes.push((await compressPhoto(photo)).size)
+          }
+        }finally{lowData=originalData}
+        return {requests,sizes,bytes:mediaBytes}
+      },upload.id)
+      assert.equal(result.requests,1)
+      assert(result.sizes[0]>result.sizes[1]&&result.bytes<=12*1024*1024)
+      console.log('Media cache and synthetic JPEG',result)
+    }
     const stats=await b.evaluate(()=>{
       const saved=state[active].m
       const list=state[active].m=[]

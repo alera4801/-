@@ -15,8 +15,15 @@
 #bottom #pearlGrid{max-height:min(300px,43dvh);overflow-y:auto;overscroll-behavior:contain;grid-template-columns:repeat(auto-fit,minmax(48px,1fr));gap:0;padding:0 8px 8px}
 #bottom #pearlGrid:not([hidden]){display:grid}
 #bottom #pearlGrid button{min-height:48px;font-size:25px;border:0;color:#d9f9ff;background:none;display:grid;place-items:center;padding:0}
-#bottom #pearlGrid[data-tab="1"]{grid-template-columns:repeat(3,minmax(0,1fr))}
-#bottom #pearlGrid[data-tab="1"] img,#bottom #pearlGrid[data-tab="1"] svg{max-width:100%;height:72px}
+#bottom #pearlGrid[data-tab="1"]{grid-template-columns:repeat(auto-fit,minmax(96px,1fr));gap:4px}
+#bottom #pearlGrid[data-tab="1"]>button{width:100%;height:auto;min-width:0;aspect-ratio:1;padding:4px}
+#bottom #pearlGrid[data-tab="1"] img{width:100%;height:100%;min-width:0;min-height:0;object-fit:contain;pointer-events:none}
+#bottom #pearlGrid .emojiTools{grid-column:1/-1;display:flex;gap:6px;padding:5px 0}
+#bottom #pearlGrid .emojiTools>*{font:16px system-ui;min-width:0;flex:1;background:#183847;color:#ecffff;border:none;padding:8px;border-radius:14px;height:48px}
+#bottom #pearlGrid .emojiTools input{flex:1.35}
+#bottom #pearlGrid>p{grid-column:1/-1;text-align:center;color:#aac4cc}
+#bottom #pearlGrid>button{min-width:0;overflow:hidden}
+#bottom #pearlGrid>button:active{background:#194652;border-radius:12px}
 #bottom #pearlGrid .emojiTabs{grid-column:1/-1;display:grid;grid-template-columns:repeat(2,1fr);position:sticky;top:0;background:#0c2130;z-index:2}
 #bottom #pearlGrid .emojiTabs button{font:600 14px system-ui;border-bottom:2px solid transparent}
 #bottom #pearlGrid .emojiTabs button[aria-pressed=true]{color:#68f2df;border-color:currentColor}

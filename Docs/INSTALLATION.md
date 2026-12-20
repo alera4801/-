@@ -1,5 +1,9 @@
 # Обслуживание «Волны» 0.12
 
+## 0.22 · Android
+
+APK/Volna-0.22-Mobile.apk, код 9, SHA-256 779237fc9eae17bd8ef945d4cb26b8adceb37497aa8d4ebdc26c72b47950a3a9. Подпись совпала с 0.21, устанавливать поверх. Перед генерацией mobile.mjs выполнить npm ci из Development/capacitor для установки emojibase-data.
+
 ## 0.21 · Android
 
 APK/Volna-0.21-Mobile.apk, код 8, SHA-256 1112119d675cf2fba41fc9275c446efb5890f90aad170b79c575f451c2d10de9. Подпись совпадает с 0.20. Обновлять без удаления. Сборка по процедуре 0.20.
