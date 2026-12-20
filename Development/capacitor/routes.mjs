@@ -15,3 +15,4 @@ if(!proof.ok||!verify('sha256',Buffer.from(new URL(backup).host+'|'+nonce),
 const data=JSON.stringify({cloudflare:backup,tailscale:primary,spki:key.toString('base64')})
 for(const path of ['android/app/src/main/assets/public','ios/App/App/public'])writeFileSync(path+'/routes.json',data)
 console.log('Verified Cloudflare gateway identity')
+await import('./mobile.mjs')

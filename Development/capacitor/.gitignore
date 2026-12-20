@@ -1,4 +1,5 @@
 /www/
+/android/app/src/main/assets/mobile/
 /android/app/src/lan/res/
 /android/app/src/debug/res/xml/volna_lan.xml
 /android/app/src/debug/res/raw/volna_lan.der

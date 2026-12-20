@@ -11,7 +11,7 @@ import java.util.Scanner;
 import org.json.JSONObject;
 
 public final class RouteActivity extends Activity {
-    private static boolean hasSession(String origin) {
+    static boolean hasSession(String origin) {
         String cookies=CookieManager.getInstance().getCookie(origin + "/");
         if(cookies==null)return false;
         for(String item:cookies.split(";")){
@@ -26,7 +26,8 @@ public final class RouteActivity extends Activity {
         status.setGravity(Gravity.CENTER);
         status.setBackgroundColor(0xff0b151f);
         status.setTextColor(0xff60efda);
-        status.setText("Волна · Подключение…");
+        status.setText("Волна");
+        status.setTextSize(26);
         setContentView(status);
         new Thread(() -> {
             boolean verified = false;

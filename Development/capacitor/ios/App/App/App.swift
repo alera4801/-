@@ -8,7 +8,6 @@ struct CapacitorApp: App {
     var body: some Scene {
         WindowGroup {
             ConnectedVolna()
-                .ignoresSafeArea()
                 .onOpenURL { url in
                     SceneDelegateProxy.shared.handle(openURL: url)
                 }

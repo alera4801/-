@@ -1,13 +1,17 @@
 const {chromium}=require('playwright')
 const assert=require('node:assert/strict')
 async function test(){
-  const browser=await chromium.launch({channel:process.env.BROWSER_CHANNEL||'msedge',headless:!process.env.HEADED})
+  const mobile=process.env.MOBILE_ASSETS
+  const args=mobile?['--use-fake-device-for-media-stream','--use-fake-ui-for-media-stream']:[]
+  const browser=await chromium.launch({args,channel:process.env.BROWSER_CHANNEL||'msedge',headless:!process.env.HEADED})
   try{
     const errors=[]
     let sockets=0
     async function open(name,peer){
       const page=await browser.newPage({viewport:name==='Маяк'?{width:390,height:844}:{width:320,height:640},hasTouch:true,isMobile:true})
       page.setDefaultTimeout(6000)
+      if(mobile)await page.context().grantPermissions(['local-network-access'],{origin:'http://127.0.0.1:8787'})
+      if(mobile)await page.route(/^http:\/\/127\.0\.0\.1:8787\/(rooms\.(js|html)|style\.css)$/,r=>r.fulfill({path:require('node:path').join(mobile,new URL(r.request().url()).pathname.slice(1))}))
       page.on('pageerror',e=>errors.push(e.name))
       page.on('websocket',ws=>ws.on('framereceived',()=>sockets++))
       await page.goto('http://127.0.0.1:8787/')
@@ -18,6 +22,37 @@ async function test(){
     }
     const a=await open('Маяк','Коралл')
     const b=await open('Коралл','Маяк')
+    if(mobile){
+      for(const page of [a,b]){
+        await page.waitForFunction(()=>live&&active>=0&&!motion)
+        assert(await page.locator('footer button:visible').evaluateAll(bs=>bs.length===4&&bs.every(btn=>{
+          const r=btn.getBoundingClientRect()
+          return r.width>=48&&r.left>=0&&r.right<=innerWidth&&r.bottom<=innerHeight
+        })))
+        await page.tap('#emojiBtn')
+        await page.tap('#pearlGrid>button')
+        assert(await page.inputValue('footer input'))
+        for(const label of ['Волна','Стикеры']){
+          await page.getByText(label,{exact:true}).filter({visible:true}).last().tap()
+          await page.locator('#pearlGrid>button').first().waitFor()
+        }
+        await page.fill('footer input','')
+        await page.tap('footer input')
+      }
+      for(const mode of ['voice','video']){
+        await b.tap('[data-mode="'+mode+'"].quickRecord')
+        await b.waitForSelector('.clipRecorder[data-phase="recording"]')
+        await b.waitForTimeout(1150)
+        await b.tap('.recToggle')
+        await b.tap('.reviewClip')
+        await b.waitForSelector('.clipRecorder[data-phase="review"]')
+        await b.tap('.recToggle')
+        await b.waitForFunction(()=>document.querySelector('.clipRecorder :is(audio,video)').currentTime>0)
+        await b.tap('.trashClip')
+        await b.waitForSelector('footer input')
+      }
+      console.log('Mobile controls passed')
+    }
     if(process.env.PROFILE){
       await b.waitForFunction(()=>live&&active>=0&&!motion)
       const session=await b.context().newCDPSession(b)

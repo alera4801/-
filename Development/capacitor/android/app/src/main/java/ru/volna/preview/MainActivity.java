@@ -2,6 +2,10 @@ package ru.volna.preview;
 
 import android.os.Bundle;
 import androidx.activity.EdgeToEdge;
+import androidx.core.view.ViewCompat;
+import androidx.core.view.WindowInsetsCompat;
+import androidx.core.graphics.Insets;
+import android.view.View;
 import com.getcapacitor.BridgeActivity;
 import com.getcapacitor.BridgeWebViewClient;
 import com.getcapacitor.CapConfig;
@@ -33,7 +37,9 @@ public class MainActivity extends BridgeActivity {
             proof = routes.getString("spki");
             usingCloudflare = preferCloudflare;
             preferCloudflare = false;
-            config = new CapConfig.Builder(this).setServerUrl(usingCloudflare ? cloudflare : tailscale)
+            String origin=usingCloudflare ? cloudflare : tailscale;
+            config = new CapConfig.Builder(this).setServerUrl(origin)
+                .setStartPath(RouteActivity.hasSession(origin) ? "/rooms.html" : "")
                 .setWebContentsDebuggingEnabled(false).setLoggingEnabled(false).create();
         } catch (Exception missing) {
             tailscale = null;
@@ -42,6 +48,23 @@ public class MainActivity extends BridgeActivity {
         if (tailscale == null) return;
         ui.postDelayed(startTimeout,12000);
         bridge.setWebViewClient(new BridgeWebViewClient(bridge) {
+            @Override public WebResourceResponse shouldInterceptRequest(WebView view, WebResourceRequest request){
+                String origin=usingCloudflare?cloudflare:tailscale;
+                android.net.Uri uri=request.getUrl();
+                String path=uri.getEncodedPath();
+                if("GET".equals(request.getMethod()) && origin.equals(uri.getScheme()+"://"+uri.getEncodedAuthority())
+                        && path!=null && java.util.Arrays.asList("/","/rooms.html","/rooms.js","/app.js","/style.css").contains(path)){
+                    String mime=path.endsWith(".js")?"application/javascript":path.endsWith(".css")?"text/css":"text/html";
+                    try{
+                        InputStream file=getAssets().open("mobile/"+(path.equals("/")?"index.html":path.substring(1)));
+                        java.util.HashMap<String,String> headers=new java.util.HashMap<>();
+                        headers.put("Cache-Control","no-store");
+                        headers.put("Content-Security-Policy","default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; connect-src 'self' wss://"+uri.getEncodedAuthority()+"; img-src 'self' data: blob:; media-src blob:; base-uri 'none'; frame-ancestors 'none'; form-action 'none'");
+                        return new WebResourceResponse(mime,"UTF-8",200,"OK",headers,file);
+                    }catch(java.io.IOException missing){return super.shouldInterceptRequest(view,request);}
+                }
+                return super.shouldInterceptRequest(view,request);
+            }
             @Override public void onPageFinished(WebView view,String url){
                 super.onPageFinished(view,url);
                 if(url!=null&&url.startsWith((usingCloudflare?cloudflare:tailscale)+"/rooms.html"))
@@ -126,5 +149,13 @@ public class MainActivity extends BridgeActivity {
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
         EdgeToEdge.enable(this);
+        View content=findViewById(android.R.id.content);
+        ViewCompat.setOnApplyWindowInsetsListener(content,(v,insets)->{
+            int types=WindowInsetsCompat.Type.systemBars()|WindowInsetsCompat.Type.displayCutout()|WindowInsetsCompat.Type.ime();
+            Insets safe=insets.getInsets(types);
+            v.setPadding(safe.left,safe.top,safe.right,safe.bottom);
+            return new WindowInsetsCompat.Builder(insets).setInsets(types,Insets.NONE).build();
+        });
+        ViewCompat.requestApplyInsets(content);
     }
 }
