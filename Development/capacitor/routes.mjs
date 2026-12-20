@@ -12,6 +12,6 @@ const nonce=randomBytes(16).toString('hex')
 const proof=await fetch(backup+'/route/'+nonce,{redirect:'error',signal:AbortSignal.timeout(10000)})
 if(!proof.ok||!verify('sha256',Buffer.from(new URL(backup).host+'|'+nonce),
  createPublicKey({key,format:'der',type:'spki'}),Buffer.from(await proof.arrayBuffer())))throw Error('Unverified route')
-const data=JSON.stringify({primary,backup,spki:key.toString('base64')})
+const data=JSON.stringify({cloudflare:backup,tailscale:primary,spki:key.toString('base64')})
 for(const path of ['android/app/src/main/assets/public','ios/App/App/public'])writeFileSync(path+'/routes.json',data)
-console.log('Verified backup identity')
+console.log('Verified Cloudflare gateway identity')

@@ -12,6 +12,12 @@ import java.util.UUID;
 import javax.net.ssl.HttpsURLConnection;
 
 final class RouteProbe {
+    static boolean useCloudflare(boolean previousSession, java.util.function.BooleanSupplier tailscale,
+                                 java.util.function.BooleanSupplier verifiedCloudflare) {
+        // Keep a reachable signed-in origin during the upgrade from 0.17/0.18.
+        if(previousSession && tailscale.getAsBoolean())return false;
+        return verifiedCloudflare.getAsBoolean();
+    }
     static boolean shouldTryOther(boolean failedPage,boolean reachable,int misses){
         return failedPage || (!reachable && misses>=1);
     }

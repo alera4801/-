@@ -3,8 +3,8 @@ import Capacitor
 import CryptoKit
 
 private struct Routes: Decodable {
-    let primary: URL
-    let backup: URL
+    let tailscale: URL
+    let cloudflare: URL
     let spki: Data
 
     static func bundled() -> Routes? {
@@ -13,19 +13,19 @@ private struct Routes: Decodable {
         return try? JSONDecoder().decode(Routes.self, from: data)
     }
 
-    func available(_ secondary: Bool) async -> Bool {
+    func available(_ usingCloudflare: Bool) async -> Bool {
         let nonce = UUID().uuidString.lowercased().replacingOccurrences(of: "-", with: "")
-        let url = secondary ? backup.appendingPathComponent("route").appendingPathComponent(nonce) : primary
+        let url = usingCloudflare ? cloudflare.appendingPathComponent("route").appendingPathComponent(nonce) : tailscale
         var request = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 6)
         request.httpShouldHandleCookies = false
         do {
             let (bytes, response) = try await URLSession.shared.data(for: request)
             guard let http = response as? HTTPURLResponse, http.statusCode == 200,
                   http.url?.host == url.host, http.url?.scheme == "https" else { return false }
-            if !secondary { return String(decoding: bytes, as: UTF8.self).contains("id=\"auth\"") }
+            if !usingCloudflare { return String(decoding: bytes, as: UTF8.self).contains("id=\"auth\"") }
             let key = try P256.Signing.PublicKey(derRepresentation: spki)
             let signature = try P256.Signing.ECDSASignature(derRepresentation: bytes)
-            return key.isValidSignature(signature, for: Data(((backup.host ?? "") + "|" + nonce).utf8))
+            return key.isValidSignature(signature, for: Data(((cloudflare.host ?? "") + "|" + nonce).utf8))
         } catch { return false }
     }
 }
@@ -41,17 +41,28 @@ private final class RoutedController: CAPBridgeViewController {
 
 struct ConnectedVolna: View {
     @State private var endpoint: String?
+    @State private var ready = false
     @Environment(\.scenePhase) private var phase
     var body: some View {
-        CapacitorView(endpoint: endpoint).id(endpoint).task(id: phase) {
-            guard phase == .active, let routes = Routes.bundled() else { return }
+        Group {
+            if ready { CapacitorView(endpoint: endpoint).id(endpoint) }
+            else { ProgressView("Подключение…") }
+        }.task(id: phase) {
+            guard phase == .active else { return }
+            guard let routes = Routes.bundled() else { ready = true; return }
+            if !ready {
+                let verified = await routes.available(true)
+                guard !Task.isCancelled else { return }
+                endpoint = verified ? routes.cloudflare.absoluteString : nil
+                ready = true
+            }
             var misses = 0
             while !Task.isCancelled {
-                let secondary = endpoint != nil
-                let ok = await routes.available(secondary)
+                let usingCloudflare = endpoint != nil
+                let ok = await routes.available(usingCloudflare)
                 misses = ok ? 0 : misses + 1
-                if misses >= 2, await routes.available(!secondary), !Task.isCancelled {
-                    endpoint = secondary ? nil : routes.backup.absoluteString
+                if misses >= 2, await routes.available(!usingCloudflare), !Task.isCancelled {
+                    endpoint = usingCloudflare ? nil : routes.cloudflare.absoluteString
                     misses = 0
                 }
                 do { try await Task.sleep(nanoseconds: ok ? 30_000_000_000 : 3_000_000_000) }
