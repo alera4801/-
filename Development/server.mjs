@@ -65,9 +65,10 @@ if(mode==='invite'||mode==='status'){
  if(pg)await db.end();else db.close()
 }else{
 const preview=process.argv.includes('--local-preview')
+const interactions=preview?await import('./preview.mjs'):null
 if(preview){
  if(pg||base!=='http://127.0.0.1:8787')throw Error('Local preview requires isolated SQLite')
- await (await import('./preview.mjs')).seed(q,kdf)
+ await interactions.seed(q,kdf)
 }
 const files=new Map(['/','/app.js','/style.css','/rooms.html','/rooms.js'].map(p=>[p,readFileSync('public/'+(p==='/'?'index.html':p.slice(1)))]))
 const attempts=new Map()
@@ -76,6 +77,7 @@ function fail(status,msg){throw Object.assign(Error(msg),{status})}
 async function snapshotFor(me,people,rooms){
  const uid=me.id
   const posts=await q('SELECT p.*,a.kind AS media,a.duration,CASE WHEN EXISTS(SELECT 1 FROM delivered WHERE msg=p.id AND person=p.dest) THEN 1 ELSE 0 END AS delivered,CASE WHEN EXISTS(SELECT 1 FROM viewed WHERE msg=p.id AND person=$1) THEN 1 ELSE 0 END AS viewedbyme FROM posts p LEFT JOIN attachments a ON a.msg=p.id WHERE (p.author=$1 OR dest=$1 OR dest IN (SELECT id FROM rooms)) AND NOT EXISTS(SELECT 1 FROM hidden WHERE msg=p.id AND person=$1) ORDER BY created,id',uid)
+  if(preview)await interactions.decorate(q,posts,uid)
   const snapshot={me:{...me,...people.find(u=>u.id===uid),login:me.name},people,rooms,posts}
   const version=hash(JSON.stringify(snapshot))
 
@@ -250,12 +252,20 @@ const server=http.createServer(async(req,res)=>{
  if(p==='/post'){
   if(!(peer||room)||room?.category===2&&room.owner!==uid)fail(403,'Нет доступа')
   if(!body||body.length>1600||b.stamp!=null&&(!Number.isInteger(b.stamp)||b.stamp<0||b.stamp>=12))fail(400,'Проверь сообщение')
-  await q('INSERT INTO posts(id,author,dest,body,stamp,created) VALUES($1,$2,$3,$4,$5,$6)',randomUUID(),uid,b.dest,body,b.stamp??null,Date.now())
+  const id=randomUUID()
+  const insert=()=>q('INSERT INTO posts(id,author,dest,body,stamp,created) VALUES($1,$2,$3,$4,$5,$6)',id,uid,b.dest,body,b.stamp??null,Date.now())
+  if(preview&&b.replyTo!=null){
+   if(typeof b.replyTo!=='string')fail(400,'Проверь ответ')
+   const [parent]=await q('SELECT author,dest FROM posts WHERE id=$1 AND gone=0 AND NOT EXISTS(SELECT 1 FROM hidden WHERE msg=$1 AND person=$2)',b.replyTo,uid)
+   if(!parent||!(room?parent.dest===b.dest:(parent.author===uid&&parent.dest===b.dest)||(parent.author===b.dest&&parent.dest===uid)))fail(404,'Исходное сообщение недоступно')
+   await transaction(async()=>{await insert();await q('INSERT INTO replies VALUES($1,$2)',id,b.replyTo)})
+  }else await insert()
   return {ok:true}
  }
  const [m]=await q('SELECT * FROM posts WHERE id=$1',b.id)
  if(!m||!(m.author===uid||m.dest===uid||rooms.some(r=>r.id===m.dest)))fail(404,'Сообщение недоступно')
- if(b.action==='hide')await q('INSERT INTO hidden VALUES($1,$2) ON CONFLICT DO NOTHING',m.id,uid)
+ if(preview&&b.action==='react')await interactions.react(q,uid,m,b.emoji,fail)
+ else if(b.action==='hide')await q('INSERT INTO hidden VALUES($1,$2) ON CONFLICT DO NOTHING',m.id,uid)
  else if(m.author!==uid||m.gone)fail(403,'Нет доступа')
  else if(b.action==='edit'&&(await q('SELECT msg FROM attachments WHERE msg=$1',m.id)).length)fail(400,'Запись нельзя редактировать')
  else if(b.action==='edit'&&body&&body.length<=1600&&m.stamp==null)await q('UPDATE posts SET body=$1,edited=seen WHERE id=$2',body,m.id)

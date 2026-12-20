@@ -26,6 +26,7 @@ async function pull(){
  posts=new Map(x.posts.map(p=>[p.id,p]))
  applySnapshot(x);ackSoon()
 }
+const messageTime=new Intl.DateTimeFormat('ru-RU',{hour:'2-digit',minute:'2-digit'})
 function applySnapshot(x){
  if(me&&me.id!==x.me.id){location.replace('/');return}
  me=x.me;updateDirectory(x)
@@ -45,12 +46,20 @@ function applySnapshot(x){
  for(const p of x.posts){
   const own=p.author===me.id,s=byID.get(p.dest===me.id?p.author:p.dest)
   if(!s)continue
-  const time=new Date(Number(p.created)).toLocaleTimeString('ru-RU',{hour:'2-digit',minute:'2-digit'})
+  const time=messageTime.format(Number(p.created))
   s.t=Number(p.created)
   if(!own&&!(s.category?p.viewedbyme:p.seen)&&s.id!==state[active]?.id)s.n++
   if(!own&&!prev.has(p.id)&&ready&&!p.seen)ring=true
   s.m.push([p.body,own,time,p.stamp,!!p.edited,!!p.gone,!p.seen,1,p.id,s.category&&!own?names.get(p.author):'',!!p.delivered,!own&&!(s.category?p.viewedbyme:p.seen),p.media,p.duration])
  }
+ for(const s of state)for(const m of s.m){
+  const post=posts.get(m[8])
+  const parent=posts.get(post?.replyTo)
+  m[14]=post?.reactions||[]
+  m[15]=post&&Object.hasOwn(post,'replyTo')?parent&&!parent.gone?
+   {id:parent.id,text:(names.get(parent.author)||'')+' · '+excerpt(parent)}:{text:'Сообщение недоступно'}:null
+ }
+ if(replyDraft&&(!posts.has(replyDraft.id)||posts.get(replyDraft.id).gone))clearReply()
  if(ring)ping()
  version=signature
  if(!ready){ready=true;render();dock();entrance();$('#notice').hidden=true}
@@ -61,7 +70,8 @@ let pending=0
 function sync(){pending++;chain=chain.then(pull).catch(error).finally(()=>pending--);return chain}
 async function add(i,body,_,stamp=null){
  const dest=state[i].id
- try{await api('post',{dest,body,stamp});bubblePop();if(!live)await sync();if(i===active)box.scrollTop=box.scrollHeight}
+ const target=replyDraft?.dest===dest?replyDraft:null
+ try{await api('post',{dest,body,stamp,replyTo:target?.id});if(target&&target===replyDraft)clearReply();bubblePop();if(!live)await sync();if(i===active)box.scrollTop=box.scrollHeight}
  catch(e){if(i===active&&stamp===null&&!$('footer input').value){$('footer input').value=body;$('#send').classList.remove('emptySend')}error(e)}
 }
 let registeredTotal=0
@@ -100,10 +110,75 @@ function createRoom(){
   catch(e){btn.disabled=false;$('#createRoom small').textContent=e.message}
  }
 }
+let replyDraft=null
+function excerpt(p){return p.stamp!=null?'Стикер':(p.body||'Вложение').slice(0,90)}
+function clearReply(){
+ replyDraft=null
+ document.getElementById('replyDraft')?.remove()
+ dock()
+}
+function chooseReply(i,m){
+ sheet.close()
+ clearReply()
+ const field=$('footer input')
+ if(!field)return
+ replyDraft={dest:state[i].id,id:m[8]}
+ const cancel=document.createElement('button')
+ cancel.id='replyDraft';cancel.type='button'
+ const source=posts.get(m[8])
+ if(!source||source.gone){clearReply();return hint('Сообщение недоступно')}
+ cancel.textContent='↩ '+excerpt(source)
+ cancel.setAttribute('aria-label','Отменить ответ')
+ cancel.onclick=clearReply
+ bottom.prepend(cancel);dock();field.focus()
+}
+function decorateMessage(el,m){
+ el.dataset.message=m[8]
+ el.querySelectorAll('.quote,.reactCount').forEach(n=>n.remove())
+ if(m[15]){
+  const quote=document.createElement('span')
+  quote.className='quote';quote.textContent=m[15].text
+  quote.onclick=e=>{
+   e.stopPropagation()
+   const node=document.querySelector('[data-message="'+m[15].id+'"]')
+   if(!node)return hint('Сообщение недоступно')
+   node.scrollIntoView({block:'center',behavior:reduced.matches?'auto':'smooth'})
+   if(!reduced.matches)node.animate([{outline:'2px solid #53ffe2'},{outline:'2px solid transparent'}],{duration:900})
+  }
+  el.prepend(quote)
+ }
+ for(const r of m[14]){
+  const count=document.createElement('span')
+  count.className='reactCount'+(r.mine?' selected':'')
+  count.textContent=r.emoji+' '+r.total
+  el.append(count)
+ }
+}
 function messageMenu(i,m){
  const mine=m[1]&&!m[5]
  panel('Сообщение',(mine&&!m[12]&&m[3]==null?'<button id="editMsg">Редактировать</button>':'')+'<button id="hideMsg">Удалить у меня</button>'+(mine?'<button id="recall">Удалить у всех</button>':''))
  async function act(action,body){try{await api('modify',{id:m[8],action,body});sheet.close();if(!live)await sync()}catch(e){sheet.close();error(e)}}
+ if(!m[5]){
+  const actions=document.createElement('div')
+  actions.className='emojiActions'
+  for(const emoji of ['❤️','👍','😂','😮','😢','🔥']){
+   const btn=document.createElement('button')
+   btn.textContent=emoji
+   const mine=m[14].some(r=>r.mine&&r.emoji===emoji)
+   btn.setAttribute('aria-pressed',String(mine))
+   btn.onclick=async()=>{
+    sheet.close()
+    try{await api('modify',{id:m[8],action:'react',emoji:mine?'':emoji});if(!live)await sync()}catch(e){error(e)}
+   }
+   actions.append(btn)
+  }
+  sheet.querySelector('.sheetTop').after(actions)
+  if($('footer input')){
+   const reply=document.createElement('button')
+   reply.id='replyMessage';reply.textContent='Ответить';reply.onclick=()=>chooseReply(i,m)
+   actions.after(reply)
+  }
+ }
  $('#hideMsg').onclick=()=>act('hide')
  if(mine)$('#recall').onclick=()=>{panel('Удалить у всех?','<p>Если сообщение уже прочитано, останется отметка.</p><button id="yes">Удалить</button>');$('#yes').onclick=()=>act('delete')}
  if($('#editMsg'))$('#editMsg').onclick=()=>{panel('Редактирование','<textarea maxlength="1600" id="textEdit"></textarea><button id="yes">Сохранить</button>');$('#textEdit').value=m[0];$('#textEdit').focus();$('#yes').onclick=()=>act('edit',$('#textEdit').value)}
@@ -254,12 +329,17 @@ function search(on){roomButton();
  bar.querySelectorAll('.tabs button').forEach((el,k)=>el.onclick=()=>switchTab(k));
  nav.innerHTML='<div><small>ВОЛНА</small><h1>'+labels[tab]+'</h1></div>';rows()
 }
+let renderedText=new Map()
 function messages(keep=false){
  const i=active,offset=box.scrollTop,atEnd=box.scrollHeight-offset-box.clientHeight<8;
- const nodes=[];
+ const nodes=[],nextText=new Map()
  if(!state[i].m.length)box.innerHTML='<div class="empty">Нет сообщений</div>';
  for(const m of state[i].m){
-  if(m[12]&&!m[5]){nodes.push(renderMedia(m,i));continue}
+  if(m[12]&&!m[5]){const media=renderMedia(m,i);decorateMessage(media,m);nodes.push(media);continue}
+  const cached=renderedText.get(m[8])
+  if(cached&&cached.m.every((v,k)=>v===m[k]||(k>=14&&JSON.stringify(v)===JSON.stringify(m[k])))){
+   nodes.push(cached.el);nextText.set(m[8],cached);continue
+  }
   const [v,me,t,id,edited]=m,el=document.createElement('button');
   if(m[11])el.dataset.unread=m[8];el.type='button';el.className='msg'+(me?' mine':'')+(m[5]?' recalled':'');
   el.setAttribute('aria-haspopup','dialog');
@@ -273,8 +353,11 @@ function messages(keep=false){
   el.onpointermove=e=>{if(drag?.locked)clear()};el.onpointerup=el.onpointercancel=el.onpointerleave=clear;
   el.oncontextmenu=e=>{e.preventDefault();clear();open()};
   el.onclick=()=>{clear();open()};
+  decorateMessage(el,m)
+  nextText.set(m[8],{el,m})
   nodes.push(el)
  }
+ renderedText=nextText
  if(!nodes.length)nodes.push(box.firstChild);reconcileMessages(nodes)
  box.scrollTop=keep&&!atEnd?offset:box.scrollHeight;checkJump()
 }
@@ -330,6 +413,7 @@ function startMotion(from,to,ms,done){
  motion.onfinish=()=>{clearMotion();done?.()}
 }
 function changeScreen(){
+ if(replyDraft)clearReply()
  recorderUI?.exit();stopMedia();closeFan();closePearls()
  resetSlide()
  if(active<0&&!$('#q'))offsets[tab]=box.scrollTop
@@ -341,7 +425,7 @@ function changeScreen(){
  if(!opening||reduced.matches)return
  revealList()
  const ease='cubic-bezier(.22,.65,.25,1)'
- const duration=360
+ const duration=240
  const fade=(el,dy,delay)=>{
   if(el)appearing.push(el.animate([{opacity:0,transform:'translateY('+dy+'px)'},{opacity:1,transform:'translateY(0)'}],{duration:270,delay,easing:ease,fill:'backwards'}))
  }

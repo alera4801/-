@@ -11,10 +11,19 @@ async function demoRequest(path, options) {
   const json = (value,status=200) => new Response(JSON.stringify(value),{status})
   if(path==='sync') return json({me:demoUser, people:[demoUser,demoPeer], rooms:[], posts:demoPosts})
   if(path==='post'){
-    const {dest,body,stamp}=JSON.parse(options.body)
+    const {dest,body,stamp,replyTo}=JSON.parse(options.body)
     if(dest==='echo' && !stamp && typeof body==='string' && body.trim()){
       demoPost('self','echo',body)
+      if(replyTo)demoPosts.at(-1).replyTo=replyTo
       demoPost('echo','self',body)
+      return json({ok:true})
+    }
+  }
+  if(path==='modify'){
+    const {action,id,emoji}=JSON.parse(options.body)
+    const target=demoPosts.find(p=>p.id===id)
+    if(action==='react'&&target){
+      target.reactions=emoji?[{emoji,total:1,mine:1}]:[]
       return json({ok:true})
     }
   }

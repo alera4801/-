@@ -25,14 +25,26 @@ async function test(){
       await to.locator('.msg').filter({hasText:value}).first().waitFor({timeout:4000})
       return value
     }
-    await send(a,b)
+    const first=await send(a,b)
+    const original=b.locator('.msg').filter({hasText:first}).first()
+    await original.click()
+    await b.locator('.emojiActions button').filter({hasText:'🔥'}).click()
+    await a.locator('.msg').filter({hasText:first}).locator('.reactCount').filter({hasText:'🔥'}).waitFor()
+    await original.click()
+    await b.locator('#replyMessage').click()
+    await b.locator('#replyDraft').waitFor()
     const last=await send(b,a)
+    await a.locator('.msg').filter({hasText:last}).locator('.quote').filter({hasText:first}).waitFor()
     assert(sockets>=2)
     await a.reload()
     const row=a.locator('.row[data-chat]').filter({hasText:'Коралл'}).first()
     await row.or(a.locator('footer input')).first().waitFor({state:'attached'})
     if(!await a.locator('footer input').isVisible()) await row.click()
     await a.locator('.msg').filter({hasText:last}).first().waitFor()
+    await a.locator('.msg').filter({hasText:last}).locator('.quote').filter({hasText:first}).waitFor()
+    await original.click()
+    await b.locator('.emojiActions [aria-pressed=true]').click()
+    await original.locator('.reactCount').waitFor({state:'detached'})
     assert.deepEqual(errors,[])
     const upload=await a.evaluate(async()=>{
       const {people}=await (await fetch('/sync',{method:'POST',headers:{'Content-Type':'application/json'},body:'{}'})).json()
@@ -51,7 +63,25 @@ async function test(){
       return [r.status,r.headers.get('content-type'),(await r.blob()).size]
     },upload.id)
     assert.deepEqual(download,[200,'image/jpeg',upload.size])
-    console.log('Two profiles, live exchange, reload and JPEG passed')
+    const stats=await b.evaluate(()=>{
+      const saved=state[active].m
+      const list=state[active].m=[]
+      try{
+        for(let i=0;i<500;i++)list.push(['QA '+i,true,'10:00',null,false,false,false,1,'qa-'+i,'',true,false,null,null,[],null])
+        messages()
+        box.scrollTop=500
+        const offset=box.scrollTop
+        const before=[...box.children]
+        list[499]=list[499].slice()
+        list[499][14]=[{emoji:'👍',total:1,mine:1}]
+        const start=performance.now()
+        messages(true)
+        return {kept:before.filter(n=>n.isConnected).length,scroll:box.scrollTop===offset,ms:Math.round(performance.now()-start)}
+      }finally{state[active].m=saved;messages()}
+    })
+    assert.equal(stats.kept,499)
+    assert(stats.scroll)
+    console.log('Chat, reactions, replies, reload and JPEG passed. 500 rows:',stats)
   }finally{await browser.close()}
 }
 test().catch(e=>{console.error(e.name,e.stack.split('\n').filter(l=>l.includes('smoke.cjs')));process.exitCode=1})
