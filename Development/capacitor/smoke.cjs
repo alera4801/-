@@ -6,7 +6,7 @@ async function test(){
     const errors=[]
     let sockets=0
     async function open(name,peer){
-      const page=await browser.newPage({viewport:{width:390,height:844},hasTouch:true})
+      const page=await browser.newPage({viewport:name==='Маяк'?{width:390,height:844}:{width:320,height:640},hasTouch:true,isMobile:true})
       page.setDefaultTimeout(6000)
       page.on('pageerror',e=>errors.push(e.name))
       page.on('websocket',ws=>ws.on('framereceived',()=>sockets++))
@@ -27,11 +27,18 @@ async function test(){
     }
     const first=await send(a,b)
     const original=b.locator('.msg').filter({hasText:first}).first()
-    await original.click()
-    await b.locator('.emojiActions button').filter({hasText:'🔥'}).click()
+    await original.tap()
+    assert(await b.locator('.emojiActions button').evaluateAll(buttons=>buttons.length===6&&buttons.every(btn=>{
+      const rect=btn.getBoundingClientRect()
+      return rect.left>=0&&rect.right<=innerWidth&&rect.width>=48&&rect.height>=48
+    })))
+    await b.locator('.emojiActions button').filter({hasText:'🔥'}).tap()
     await a.locator('.msg').filter({hasText:first}).locator('.reactCount').filter({hasText:'🔥'}).waitFor()
-    await original.click()
-    await b.locator('#replyMessage').click()
+    await original.tap()
+    await b.locator('#replyMessage').tap()
+    await b.locator('#replyDraft').tap()
+    await original.tap()
+    await b.locator('#replyMessage').tap()
     await b.locator('#replyDraft').waitFor()
     const last=await send(b,a)
     await a.locator('.msg').filter({hasText:last}).locator('.quote').filter({hasText:first}).waitFor()
