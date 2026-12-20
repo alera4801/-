@@ -1,5 +1,11 @@
 # Обслуживание «Волны» 0.12
 
+## Реакции и эмодзи · Development · 21.12.2026
+
+Обновлённый emoji.json войдёт в следующую сборку Android.
+
+Для обновления ресурсов из Development/capacitor после установки зависимостей выполнить node mobile.mjs и пересобрать APK. Опубликованный QA13 не обновлялся. Серверные изменения не нужны.
+
 ## 0.22 · Android
 
 APK/Volna-0.22-Mobile.apk, код 9, SHA-256 779237fc9eae17bd8ef945d4cb26b8adceb37497aa8d4ebdc26c72b47950a3a9. Подпись совпала с 0.21, устанавливать поверх. Перед генерацией mobile.mjs выполнить npm ci из Development/capacitor для установки emojibase-data.

@@ -141,8 +141,8 @@ async function test(){
       const rect=btn.getBoundingClientRect()
       return rect.left>=0&&rect.right<=innerWidth&&rect.width>=48&&rect.height>=48
     })))
-    await b.locator('.emojiActions button').filter({hasText:'🔥'}).tap()
-    await a.locator('.msg').filter({hasText:first}).locator('.reactCount').filter({hasText:'🔥'}).waitFor()
+    await b.locator('.emojiActions button[aria-label="Огонь"]').tap()
+    await a.locator('.msg').filter({hasText:first}).locator('.reactCount [aria-label="Огонь"] svg').waitFor()
     await original.tap()
     await b.locator('#replyMessage').tap()
     await b.locator('#replyDraft').tap()

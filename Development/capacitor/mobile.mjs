@@ -9,7 +9,7 @@ const dataFile=name=>readFileSync('node_modules/emojibase-data/'+name,'utf8')
 const groups=JSON.parse(dataFile('ru/messages.json')).groups.filter(g=>g.order!==2)
 const entries=JSON.parse(dataFile('ru/data.json')).filter(e=>e.group!=null&&e.group!==2)
   .sort((a,b)=>a.order-b.order)
-  .flatMap(e=>[e,...(e.skins||[])].map(v=>[v.emoji,v.label,e.group,(e.tags||[]).join(' '),v!==e]))
+  .map(e=>[e.emoji,e.label,e.group,(e.tags||[]).join(' ')])
 writeFileSync(output+'/emoji.json',JSON.stringify({groups,entries,license:dataFile('LICENSE')}))
 for(const name of files){
   let text=readFileSync(source+name,'utf8').replaceAll('\r\n','\n')

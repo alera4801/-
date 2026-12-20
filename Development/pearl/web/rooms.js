@@ -132,6 +132,27 @@ function chooseReply(i,m){
  cancel.onclick=clearReply
  bottom.prepend(cancel);dock();field.focus()
 }
+// Only static artwork enters the SVG. Messages still use the original symbols.
+function reactionIcon(emoji){
+ const face='<circle cx="16" cy="16" r="13" fill="#ffbd45"/><circle cx="16" cy="14" r="11" fill="#ffe080" stroke="none"/>'
+ const tear='<path d="M6 15Q-2 21 5 23Q10 23 6 15Z" fill="#53dafa"/>'
+ const icons={
+  '❤️':['Любовь','<path fill="#ff526d" d="M16 28C-10 12 9 -3 16 9C23 -3 42 12 16 28Z"/><path stroke="white" fill="none" d="M7 12Q7 9 10 9"/>'],
+  '👍':['Нравится','<path fill="#5ee6ca" d="M9 13Q15 9 15 4C15 0 23 3 20 12H27Q31 12 27 23Q26 28 22 28L9 27Z"/><rect x="3" y="12" width="7" height="16" rx="3" fill="#6baeff"/><path d="M24 17H28M23 22H27"/>'],
+  '😂':['Смех',face+'<path fill="none" d="M7 13Q10 7 13 13M19 13Q22 7 25 13"/><path d="M10 17H22Q16 31 10 17Z"/>'+tear+'<g transform="translate(32 0) scale(-1 1)">'+tear+'</g>'],
+  '😮':['Удивление',face+'<path stroke-width="3.5" d="M11 11V13M21 11V13"/><ellipse cx="16" cy="21" rx="3" ry="4"/>'],
+  '😢':['Грусть',face+'<path fill="none" d="M8 13L12 11M20 11L24 13M12 22Q16 17 20 22"/>'+tear],
+  '🔥':['Огонь','<path fill="#ff683d" d="M14 2Q23 6 22 15L26 10C40 36 -4 36 7 12L10 16Q15 10 14 2Z"/><path fill="#ffe576" stroke="none" d="M16 14C18 20 24 24 16 28Q7 26 16 14Z"/>']
+ }
+ const icon=document.createElement('span')
+ const art=Object.hasOwn(icons,emoji)&&icons[emoji]
+ if(!art){icon.textContent=emoji;return icon}
+ icon.className='reactionIcon'
+ icon.setAttribute('role','img')
+ icon.setAttribute('aria-label',art[0])
+ icon.innerHTML='<svg viewBox="0 0 32 32" aria-hidden="true" fill="#093744" stroke="#093744" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round">'+art[1]+'</svg>'
+ return icon
+}
 function decorateMessage(el,m){
  el.dataset.message=m[8]
  el.querySelectorAll('.quote,.reactCount').forEach(n=>n.remove())
@@ -150,7 +171,7 @@ function decorateMessage(el,m){
  for(const r of m[14]){
   const count=document.createElement('span')
   count.className='reactCount'+(r.mine?' selected':'')
-  count.textContent=r.emoji+' '+r.total
+  count.append(reactionIcon(r.emoji),' '+r.total)
   el.append(count)
  }
 }
@@ -163,7 +184,9 @@ function messageMenu(i,m){
   actions.className='emojiActions'
   for(const emoji of ['❤️','👍','😂','😮','😢','🔥']){
    const btn=document.createElement('button')
-   btn.textContent=emoji
+   const icon=reactionIcon(emoji)
+   btn.setAttribute('aria-label',icon.getAttribute('aria-label'))
+   btn.append(icon)
    const mine=m[14].some(r=>r.mine&&r.emoji===emoji)
    btn.setAttribute('aria-pressed',String(mine))
    btn.onclick=async()=>{
