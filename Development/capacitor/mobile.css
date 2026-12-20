@@ -1,18 +1,23 @@
 #bottom footer{display:flex;align-items:center;gap:0;padding:6px max(5px,env(safe-area-inset-right)) max(6px,env(safe-area-inset-bottom)) max(5px,env(safe-area-inset-left));background:#0b2231}
-#bottom footer input{flex:1 1 0;min-width:0;width:0;padding:10px 9px;font-size:16px;border-radius:20px}
+#bottom footer{align-items:flex-end;background:#0b2231;position:relative;isolation:isolate}
+#bottom footer:before{content:"";position:absolute;inset:6px 58px 6px 5px;background:#183847;border-radius:24px;z-index:-1}
+#bottom footer textarea{flex:1 1 0;min-width:0;width:0;min-height:48px;max-height:136px;padding:12px 2px;box-sizing:border-box;font:16px/22px system-ui;color:#f1fbff;caret-color:#72ebd8;border:0;background:transparent;outline:none;resize:none;overflow-y:auto;overflow-wrap:anywhere}
+#bottom footer textarea::placeholder{color:#aac4cc}
 #bottom footer button{display:grid;place-items:center;flex:0 0 48px;width:48px;height:48px;min-width:48px;padding:0;color:#7ce6df;background:transparent;border:none}
 #bottom footer button:active,#bottom footer [aria-expanded=true]{background:#194652}
 #bottom footer button svg{width:25px;height:25px;fill:none;stroke:currentColor;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round}
-#bottom footer .quickRecord img{width:36px;height:36px}
+#bottom footer .quickRecord,#bottom footer #send{margin-left:6px;background:#60e8d4;color:#082330;border-radius:50%}
+#bottom footer .quickRecord{touch-action:none;user-select:none;-webkit-touch-callout:none}
+#bottom footer .quickRecord:active{transform:scale(.94);background:#90f5e8}
 #bottom footer #send{background:#60e8d4;color:#082330}
 #bottom footer #send svg{fill:currentColor;stroke:none;width:28px;height:28px}
 #bottom footer #send.emptySend,#bottom footer #send:not(.emptySend)~.quickRecord,#bottom footer #stickers{display:none!important}
 #bottom #pearlGrid{max-height:min(300px,43dvh);overflow-y:auto;overscroll-behavior:contain;grid-template-columns:repeat(auto-fit,minmax(48px,1fr));gap:0;padding:0 8px 8px}
 #bottom #pearlGrid:not([hidden]){display:grid}
 #bottom #pearlGrid button{min-height:48px;font-size:25px;border:0;color:#d9f9ff;background:none;display:grid;place-items:center;padding:0}
-#bottom #pearlGrid[data-tab="2"]{grid-template-columns:repeat(3,minmax(0,1fr))}
-#bottom #pearlGrid[data-tab="2"] img,#bottom #pearlGrid[data-tab="2"] svg{max-width:100%;height:72px}
-#bottom #pearlGrid .emojiTabs{grid-column:1/-1;display:grid;grid-template-columns:repeat(3,1fr);position:sticky;top:0;background:#0c2130;z-index:2}
+#bottom #pearlGrid[data-tab="1"]{grid-template-columns:repeat(3,minmax(0,1fr))}
+#bottom #pearlGrid[data-tab="1"] img,#bottom #pearlGrid[data-tab="1"] svg{max-width:100%;height:72px}
+#bottom #pearlGrid .emojiTabs{grid-column:1/-1;display:grid;grid-template-columns:repeat(2,1fr);position:sticky;top:0;background:#0c2130;z-index:2}
 #bottom #pearlGrid .emojiTabs button{font:600 14px system-ui;border-bottom:2px solid transparent}
 #bottom #pearlGrid .emojiTabs button[aria-pressed=true]{color:#68f2df;border-color:currentColor}
 #bottom .roundPreview{max-width:min(76vw,54dvh);max-height:min(76vw,54dvh)}

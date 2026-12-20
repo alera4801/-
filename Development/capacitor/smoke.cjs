@@ -22,26 +22,33 @@ async function test(){
     }
     const a=await open('Маяк','Коралл')
     const b=await open('Коралл','Маяк')
+    const prefix='order-'+Date.now()+'-'
     if(mobile){
       for(const page of [a,b]){
         await page.waitForFunction(()=>live&&active>=0&&!motion)
-        assert(await page.locator('footer button:visible').evaluateAll(bs=>bs.length===4&&bs.every(btn=>{
+        assert(await page.locator('footer button:visible').evaluateAll(bs=>bs.length===3&&bs.every(btn=>{
           const r=btn.getBoundingClientRect()
           return r.width>=48&&r.left>=0&&r.right<=innerWidth&&r.bottom<=innerHeight
         })))
         await page.tap('#emojiBtn')
         await page.tap('#pearlGrid>button')
-        assert(await page.inputValue('footer input'))
-        for(const label of ['Волна','Стикеры']){
+        assert(await page.inputValue('footer :is(input,textarea)'))
+        for(const label of ['Стикеры','Эмодзи']){
           await page.getByText(label,{exact:true}).filter({visible:true}).last().tap()
           await page.locator('#pearlGrid>button').first().waitFor()
         }
-        await page.fill('footer input','')
-        await page.tap('footer input')
+        await page.fill('footer :is(input,textarea)','')
+        await page.tap('footer :is(input,textarea)')
       }
+      const touch=await b.context().newCDPSession(b)
+      const gesture=(type,x,y)=>touch.send('Input.dispatchTouchEvent',{type,touchPoints:type==='touchEnd'?[]:[{x,y}]})
       for(const mode of ['voice','video']){
-        await b.tap('[data-mode="'+mode+'"].quickRecord')
+        if(mode==='video')await b.tap('.quickRecord')
+        const rect=await b.locator('[data-mode="'+mode+'"].quickRecord').boundingBox()
+        await gesture('touchStart',rect.x+20,rect.y+20)
         await b.waitForSelector('.clipRecorder[data-phase="recording"]')
+        await gesture('touchMove',rect.x+20,rect.y-80)
+        await gesture('touchEnd')
         await b.waitForTimeout(1150)
         await b.tap('.recToggle')
         await b.tap('.reviewClip')
@@ -49,9 +56,39 @@ async function test(){
         await b.tap('.recToggle')
         await b.waitForFunction(()=>document.querySelector('.clipRecorder :is(audio,video)').currentTime>0)
         await b.tap('.trashClip')
-        await b.waitForSelector('footer input')
+        await b.waitForSelector('footer :is(input,textarea)')
+        await gesture('touchStart',rect.x+20,rect.y+20)
+        await b.waitForSelector('.clipRecorder[data-phase="recording"]')
+        await gesture('touchMove',rect.x-90,rect.y+20)
+        await gesture('touchEnd')
+        await b.waitForSelector('.quickRecord')
+        const clips=a.locator(mode==='video'?'.circleMsg':'.soundMsg')
+        const count=await clips.count()
+        await gesture('touchStart',rect.x+20,rect.y+20)
+        await b.waitForSelector('.clipRecorder[data-phase="recording"]')
+        await b.waitForTimeout(1250)
+        await gesture('touchEnd')
+        await clips.nth(count).waitFor({state:'attached'})
+        await b.waitForSelector('.quickRecord')
       }
-      console.log('Mobile controls passed')
+      await b.fill('footer textarea','one\ntwo\nthree')
+      assert(await b.locator('footer textarea').evaluate(t=>t.offsetHeight>70))
+      await b.fill('footer textarea','')
+      let delay=true
+      await a.route('**/post',async r=>{
+        if(delay){delay=false;await new Promise(resolve=>setTimeout(resolve,450))}
+        await r.continue()
+      })
+      await a.evaluate(prefix=>{
+        for(let i=1;i<=3;i++){
+          document.querySelector('footer textarea').value=prefix+i
+          document.querySelector('footer').closest('form').requestSubmit()
+        }
+      },prefix)
+      const batch=b.locator('.scroll>.msg').filter({hasText:prefix})
+      await batch.nth(2).waitFor()
+      assert.deepEqual((await batch.allTextContents()).map(s=>s.split(prefix)[1][0]),['1','2','3'])
+      console.log('Mobile controls and ordered sends passed')
     }
     if(process.env.PROFILE){
       await b.waitForFunction(()=>live&&active>=0&&!motion)
@@ -80,7 +117,7 @@ async function test(){
     }
     async function send(from,to){
       const value='QA-'+Date.now()
-      await from.locator('footer input').fill(value)
+      await from.locator('footer :is(input,textarea)').fill(value)
       await from.locator('#send').click()
       await to.locator('.msg').filter({hasText:value}).first().waitFor({timeout:4000})
       return value
@@ -105,9 +142,10 @@ async function test(){
     assert(sockets>=2)
     await a.reload()
     const row=a.locator('.row[data-chat]').filter({hasText:'Коралл'}).first()
-    await row.or(a.locator('footer input')).first().waitFor({state:'attached'})
-    if(!await a.locator('footer input').isVisible()) await row.click()
+    await row.or(a.locator('footer :is(input,textarea)')).first().waitFor({state:'attached'})
+    if(!await a.locator('footer :is(input,textarea)').isVisible()) await row.click()
     await a.locator('.msg').filter({hasText:last}).first().waitFor()
+    if(mobile)assert.deepEqual((await a.locator('.scroll>.msg').filter({hasText:prefix}).allTextContents()).map(s=>s.split(prefix)[1][0]),['1','2','3'])
     await a.locator('.msg').filter({hasText:last}).locator('.quote').filter({hasText:first}).waitFor()
     await original.click()
     await b.locator('.emojiActions [aria-pressed=true]').click()
