@@ -140,3 +140,9 @@ APK/Volna-0.13-pearl.apk (24), SHA-256 CFD8A6127CFD07EF227F613A2370CEB7B5E86B046
 ## Git · 20.12.2026
 
 Подтверждено: исходники, материалы и документация добавлены в main (e1769db). Backups, локальные секреты, дампы, ключи и бинарные сборки исключены из Git.
+
+## Capacitor · прототип
+
+Созданы [проекты Android и iOS](CAPACITOR.md) с локальным эхо-чатом Pearl. Следующий этап — вход и обмен через тестовый API.
+
+В Development/capacitor с Node.js 24 выполните по очереди npm ci, npm run sync и node check.mjs. Открыть проекты можно через npx cap open android в Android Studio и npx cap open ios на Mac с Xcode.

@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">Волна Demo</string>
+    <string name="title_activity_main">Волна Demo</string>
+    <string name="package_name">ru.volna.preview</string>
+    <string name="custom_url_scheme">ru.volna.preview</string>
+</resources>
