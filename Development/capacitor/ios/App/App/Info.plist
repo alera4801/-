@@ -2,6 +2,8 @@
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
+    <key>NSLocalNetworkUsageDescription</key>
+    <string>Для обмена сообщениями «Волна» подключается к вашему серверу в домашней сети.</string>
     <key>NSCameraUsageDescription</key>
     <string>Камера нужна для записи видеосообщений.</string>
     <key>NSMicrophoneUsageDescription</key>
@@ -14,7 +16,7 @@
 	<key>CFBundleDevelopmentRegion</key>
 	<string>en</string>
 	<key>CFBundleDisplayName</key>
-        <string>Волна Demo</string>
+        <string>Волна</string>
 	<key>CFBundleExecutable</key>
 	<string>$(EXECUTABLE_NAME)</string>
 	<key>CFBundleIdentifier</key>

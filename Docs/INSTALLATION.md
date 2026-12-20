@@ -162,3 +162,7 @@ APK/Volna-0.13-pearl.apk (24), SHA-256 CFD8A6127CFD07EF227F613A2370CEB7B5E86B046
 Созданы [проекты Android и iOS](CAPACITOR.md) с локальным эхо-чатом Pearl. Следующий этап — вход и обмен через тестовый API.
 
 В Development/capacitor с Node.js 24 выполните по очереди npm ci, npm run sync и node check.mjs. Открыть проекты можно через npx cap open android в Android Studio и npx cap open ios на Mac с Xcode.
+
+## 0.16 LAN
+
+Для LAN подключите телефон к домашней сети ПК. На ПК из Development/capacitor выполните npm run lan и затем из android выполните .\gradlew.bat assembleDebug. Используется публичный CA Versions/0.13/volna-public-ca.der. При смене IP повторите сборку. Для iOS на Mac после npm run sync перенесите с ПК сгенерированный ios/App/App/capacitor.config.json в тот же путь до сборки Xcode. Повторный sync сбросит адрес. Для доступа необходимы доверие к CA сервера на устройстве и разрешение локальной сети.

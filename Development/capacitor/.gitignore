@@ -1,4 +1,6 @@
 /www/
+/android/app/src/debug/res/xml/volna_lan.xml
+/android/app/src/debug/res/raw/volna_lan.der
 /ios/App/CapApp-SPM/symlinks/
 !android/gradle/wrapper/gradle-wrapper.jar
 local.properties

@@ -79,3 +79,7 @@ Development/pearl и android/pearl. В тестовом API /media добавл�
 ## Capacitor · прототип
 
 Созданы [проекты Android и iOS](CAPACITOR.md) с локальным эхо-чатом Pearl. Следующий этап — вход и обмен через тестовый API.
+
+## 0.16 LAN
+
+Версия 0.16 LAN использует HTTPS-адрес proxy из рабочего Compose на момент сборки. Оболочка открывает текущий интерфейс Server/public. Функции отдельного preview автоматически не переносятся.
