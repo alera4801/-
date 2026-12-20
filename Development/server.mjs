@@ -64,6 +64,11 @@ if(mode==='invite'||mode==='status'){
  })
  if(pg)await db.end();else db.close()
 }else{
+const preview=process.argv.includes('--local-preview')
+if(preview){
+ if(pg||base!=='http://127.0.0.1:8787')throw Error('Local preview requires isolated SQLite')
+ await (await import('./preview.mjs')).seed(q,kdf)
+}
 const files=new Map(['/','/app.js','/style.css','/rooms.html','/rooms.js'].map(p=>[p,readFileSync('public/'+(p==='/'?'index.html':p.slice(1)))]))
 const attempts=new Map()
 function fail(status,msg){throw Object.assign(Error(msg),{status})}
@@ -418,5 +423,5 @@ setInterval(()=>{
  }
 },20000).unref()
 
-server.listen(pg?3000:Number(url.port),pg?'0.0.0.0':'127.0.0.1',()=>console.log('Волна',base))
+server.listen(pg?3000:Number(url.port),pg||preview?'0.0.0.0':'127.0.0.1',()=>console.log('Волна',base))
 }

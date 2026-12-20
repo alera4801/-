@@ -1,0 +1,12 @@
+*
+!qr/
+!qr/**
+!server.mjs
+!pearl/
+pearl/*
+!pearl/web/
+!pearl/web/**
+!capacitor/
+capacitor/*
+!capacitor/preview.mjs
+!capacitor/profiles.js

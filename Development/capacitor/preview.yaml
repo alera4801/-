@@ -1,0 +1,16 @@
+name: volna-dev
+services:
+  preview:
+    build:
+      context: ..
+      dockerfile: capacitor/Preview.Dockerfile
+    ports:
+      - "127.0.0.1:8787:8787"
+    volumes:
+      - preview_data:/app/data
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:8787/').then(r=>process.exit(r.ok?0:1))"]
+      interval: 5s
+      timeout: 3s
+volumes:
+  preview_data:
