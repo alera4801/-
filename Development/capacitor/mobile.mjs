@@ -80,7 +80,8 @@ for(const name of files){
       .replace("let url,done=false,loading=false","let url,done=false,loading=false,near=false")
       .replace("if(done)return\n   url=URL.createObjectURL(blob)","if(done||!near)return\n   url=URL.createObjectURL(blob)")
       .replace("if(entries.some(x=>x.isIntersecting)){obs.disconnect();load()}","near=entries.at(-1).isIntersecting;if(near)load();else if(url&&$('#largeChatPhoto')?.src!==url){URL.revokeObjectURL(url);url=null;view.textContent='Фото'}")
-    for(const marker of ['mobileComposer(sendBtn,field)','sync();connect()','x=unpackChat(x)','}=encodeChat(path,body)','releaseIdle()','await compressPhoto(c)','near=entries.at(-1)','await mediaBlob(']){
+    text=text.replace('entrance();', 'tideEntrance();')
+    for(const marker of ['tideEntrance();','mobileComposer(sendBtn,field)','sync();connect()','x=unpackChat(x)','}=encodeChat(path,body)','releaseIdle()','await compressPhoto(c)','near=entries.at(-1)','await mediaBlob(']){
       if(!text.includes(marker))throw Error('Missing mobile hook: '+marker)
     }
     text=text.replace('else pearlText(el,v);','else mobileText(el,v);')
@@ -90,6 +91,10 @@ for(const name of files){
       .replace('function reactionIcon(emoji){','function reactionIcon(emoji){\n if(glassValues.has(emoji))return emojiImage(emoji)')
     text+='\n;\nconst roundFaces=new Set('+JSON.stringify(roundFaces)+');\nconst glassValues=new Set('+JSON.stringify(entries.map(e=>e[0]))+');\nconst extraPacks='+JSON.stringify(stickerPacks())+';\n'+readFileSync('mobile.js','utf8')
   }
-  if(name==='rooms.html')text=text.replace('<script src="/rooms.js">','<style>'+mobileCSS+'</style><script src="/rooms.js">')
+  if(name==='rooms.html'){
+    const logo=readFileSync(source+'rooms.js','utf8').match(/id="homeLogo"[^>]*>(<svg.*?<\/svg>)/)[1]
+    const splash='<div id="tide" aria-hidden="true">'+logo+'<strong>Волна</strong>Подключение…</div>'
+    text=text.replace('<script src="/rooms.js">','<style>'+mobileCSS+'</style>'+splash+'<script src="/rooms.js">')
+  }
   writeFileSync(output+'/'+name,text)
 }

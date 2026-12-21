@@ -191,3 +191,15 @@ main .soundMsg>.reactCount{justify-self:end}
  .clipRecorder.audio .recPill{padding-left:7px;gap:3px}
  .clipRecorder.audio .voiceMeter{gap:1.5px}
 }
+
+#tide{position:fixed;inset:0;max-width:510px;margin:auto;width:100%;height:100dvh;z-index:90;pointer-events:none}
+#tide{
+ display:flex;flex-direction:column;justify-content:center;align-items:flex-start;
+ padding:0 24px 6vh;color:#d5ecf2;font:14px system-ui;
+ background:linear-gradient(transparent 65%,#081923 99%),repeating-linear-gradient(111deg,transparent 0 42px,#b6fff907 68px,transparent 92px),linear-gradient(155deg,#164854,#081923 85%)
+}
+#tide svg{width:68px;height:68px;color:#35dfdd}
+#tide strong{font:800 26px system-ui;color:#f5ffff;margin:16px 0 8px}
+#tide{overflow:visible}
+#tide .crest{position:absolute;top:calc(100% - 1px);left:0;width:100%;height:19%;overflow:hidden}
+#tide .crest svg{display:block;width:230%;height:100%}

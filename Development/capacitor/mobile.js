@@ -382,3 +382,44 @@ function mediaBlob(key){
  pendingMedia.set(key,job);pumpMedia()
  return job
 }
+
+// Move a prepainted crest on the compositor instead of redrawing the screen each frame.
+function tideEntrance(){
+ const cover=$('#tide')
+ if(!cover)return entrance()
+ if(reduced.matches||active>=0||!cover.animate){cover.remove();return}
+ const band=document.createElement('div')
+ band.className='crest'
+ const wave=x=>65+31*Math.sin(x/79)+8*Math.sin(x/39)
+ let line='M0 65',foam=''
+ for(let x=5;x<=900;x+=5)line+='L'+x+' '+wave(x)
+ for(let k=0;k<53;k++){
+  const x=k*71%897
+  foam+='<circle cx="'+x+'" cy="'+(wave(x)-7-k*47%45)+'" r="'+(1+k%4*.55)+'"/>'
+ }
+ band.innerHTML='<svg viewBox="0 0 897 160" preserveAspectRatio="none" fill="none">'+
+  '<path d="'+line+'V0H0Z" fill="#081923"/>'+
+  '<path d="'+line+'" stroke="#33ffed22" stroke-width="15"/>'+
+  '<path d="'+line+'" stroke="#5bfadd88" stroke-width="6"/>'+
+  '<path d="'+line+'" stroke="#ccfff9" stroke-width="1.6"/>'+
+  '<g stroke="#a1ffef88" stroke-width=".9">'+foam+'</g></svg>'
+ cover.append(band)
+ const options={duration:380,fill:'both'}
+ const frames=Array.from({length:25},(_,i)=>{
+  const t=i/24
+  return 1-(1-t)**2.1*(1+1.6*t)
+ })
+ const slide=(el,transform)=>el.animate(frames.map(p=>({transform:transform(p)})),options)
+ const motions=[
+  slide(cover,p=>'translateY('+(-114*p)+'%)'),
+  slide(band.firstChild,p=>'translateX('+(-53*p)+'%)'),
+  slide(rootView,p=>'translateY('+(58*(1-p))+'%)')
+ ]
+ function finish(){
+  window.removeEventListener('hashchange',finish)
+  cover.remove()
+  for(const a of motions)a.cancel()
+ }
+ window.addEventListener('hashchange',finish)
+ motions[0].onfinish=finish
+}
