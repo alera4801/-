@@ -1,3 +1,5 @@
+import {silhouettes} from './silhouettes.mjs'
+import {stickerPacks} from './sticker-packs.mjs'
 import {readFileSync,writeFileSync,mkdirSync} from 'node:fs'
 import {fileURLToPath} from 'node:url'
 process.chdir(fileURLToPath(new URL('.',import.meta.url)))
@@ -7,27 +9,45 @@ const output='android/app/src/main/assets/mobile'
 mkdirSync(output,{recursive:true})
 const dataFile=name=>readFileSync('node_modules/emojibase-data/'+name,'utf8')
 const groups=JSON.parse(dataFile('ru/messages.json')).groups.filter(g=>g.order!==2)
-const entries=JSON.parse(dataFile('ru/data.json')).filter(e=>e.group!=null&&e.group!==2)
+const emojiSource=JSON.parse(dataFile('ru/data.json')).filter(e=>e.group!=null&&e.group!==2)
+const glass=JSON.parse(readFileSync('../../Assets/Emoji/VolnaLine/graphics.json','utf8'))
+Object.assign(glass,silhouettes)
+// Only the simple facial expressions need the shared round head.
+const roundFaces=emojiSource.filter(e=>e.group===0&&e.order<=113&&e.emoji!=='🫠').map(e=>e.emoji)
+// The melting face owns its rim, including the trailing drops.
+glass['🫠']=readFileSync('../../Assets/Emoji/VolnaLine/melting.svg','utf8')
+for(const {emoji,group} of emojiSource){
+  if(!glass[emoji])throw Error('Missing VolnaGlass glyph: '+emoji)
+  glass[emoji]=glass[emoji].replaceAll('#fff0cf','#deffff').replaceAll('#0f5065','#28bccd')
+  if(!roundFaces.includes(emoji)&&!silhouettes[emoji]&&emoji!=='🫠'){
+    // Keep fine interior strokes distinct from bright fills at chat sizes.
+    glass[emoji]=glass[emoji].replaceAll('stroke="#072f43"',group===9?'stroke="#24647b"':'stroke="#137585"')
+  }
+}
+const rim='data:image/svg+xml;base64,'+readFileSync('../../Assets/Emoji/VolnaLine/rim.svg').toString('base64')
+const mobileCSS=readFileSync('mobile.css','utf8').replace('VOLNA_RIM',rim)
+const entries=emojiSource
   .sort((a,b)=>a.order-b.order)
   .map(e=>[e.emoji,e.label,e.group,(e.tags||[]).join(' ')])
-writeFileSync(output+'/emoji.json',JSON.stringify({groups,entries,license:dataFile('LICENSE')}))
+writeFileSync(output+'/emoji.json',JSON.stringify({groups,entries,images:entries.map(([v])=>Buffer.from(glass[v]).toString('base64')),artwork:'Volna · adapted from OpenMoji 17.0.0 (https://openmoji.org), CC BY-SA 4.0 (https://creativecommons.org/licenses/by-sa/4.0/)',license:dataFile('LICENSE')}))
 for(const name of files){
   let text=readFileSync(source+name,'utf8').replaceAll('\r\n','\n')
   if(name==='rooms.js'){
     text=text.replace('function applySnapshot(x){','function applySnapshot(x){\n x=unpackChat(x)')
       .replace('async function api(path,body={}){','async function api(path,body={}){\n ;({path,body}=encodeChat(path,body))')
+      .replace('if(!legacy)img.className=', 'if(!legacy&&id<extraPacks[0].start)img.className=')
       .replace('bindVoice(sendBtn,field);','mobileComposer(sendBtn,field);')
       .replaceAll('footer input','footer textarea')
       .replace('<input maxlength="1600" autocomplete="off" placeholder="Сообщение" enterkeyhint="send">','<textarea rows="1" maxlength="1600" aria-label="Сообщение" placeholder="Сообщение" enterkeyhint="enter"></textarea>')
       .replace("a.value='';sendBtn","a.value='';a.dispatchEvent(new Event('input'));sendBtn")
       .replace("await api('post',{dest,body,stamp,replyTo:target?.id})","await sendInOrder({dest,body,stamp,replyTo:target?.id})")
-      .replace("recorderUI={exit,hide:", "recorderUI={exit,releaseHold(){if(phase==='recording'&&time()>=500)finish(true);else if(phase==='recording'||phase==='waiting')exit()},hide:")
+      .replace('row.append(options)', "const controls=row.querySelector('.soundSeek')||row;controls.append(options)")
+      .replace(' el.append(tm)\n return el', " const metadata=el.querySelector('.soundSeek')||el;metadata.append(tm)\n return el")
       .replace('const post=posts.get(m[8])','const post=displayPosts.get(m[8])')
       .replace('const parent=posts.get(post?.replyTo)','const parent=displayPosts.get(post?.replyTo)')
       .replace('const source=posts.get(m[8])','const source=displayPosts.get(m[8])')
       .replace('connect()\nsetInterval','sync();connect()\nsetInterval')
       .replace("waiting:'Подключение…'","waiting:video?'Включаем камеру…':'Включаем микрофон…'")
-      .replace("send.innerHTML=clipIcon(mode,send.disabled)","send.innerHTML=clipIcon('send',send.disabled)")
       .replace('1600/Math.max(im.naturalWidth','(lowData()?1080:1600)/Math.max(im.naturalWidth')
       .replace("const blob=await new Promise(ok=>c.toBlob(ok,'image/jpeg',.85))","const blob=await compressPhoto(c)")
       .replace('getUserMedia({audio:true})','getUserMedia({audio:{channelCount:{ideal:1},noiseSuppression:true,echoCancellation:true}})')
@@ -63,8 +83,13 @@ for(const name of files){
     for(const marker of ['mobileComposer(sendBtn,field)','sync();connect()','x=unpackChat(x)','}=encodeChat(path,body)','releaseIdle()','await compressPhoto(c)','near=entries.at(-1)','await mediaBlob(']){
       if(!text.includes(marker))throw Error('Missing mobile hook: '+marker)
     }
-    text+='\n;\n'+readFileSync('mobile.js','utf8')
+    text=text.replace('else pearlText(el,v);','else mobileText(el,v);')
+      .replace('quote.textContent=m[15].text','mobileText(quote,m[15].text)')
+      .replace("el.textContent=busy?'Печатает…':el.dataset.preview","mobileText(el,busy?'Печатает…':el.dataset.preview)")
+      .replace('<button id="out">Выйти из аккаунта</button>', '<button id="out">Выйти из аккаунта</button><p class="artCredit">Эмодзи «Волны» созданы с использованием графики OpenMoji 17.0.0 (openmoji.org). Изменены контуры и палитра. CC BY-SA 4.0 · creativecommons.org/licenses/by-sa/4.0/</p>')
+      .replace('function reactionIcon(emoji){','function reactionIcon(emoji){\n if(glassValues.has(emoji))return emojiImage(emoji)')
+    text+='\n;\nconst roundFaces=new Set('+JSON.stringify(roundFaces)+');\nconst glassValues=new Set('+JSON.stringify(entries.map(e=>e[0]))+');\nconst extraPacks='+JSON.stringify(stickerPacks())+';\n'+readFileSync('mobile.js','utf8')
   }
-  if(name==='rooms.html')text=text.replace('<script src="/rooms.js">','<style>'+readFileSync('mobile.css','utf8')+'</style><script src="/rooms.js">')
+  if(name==='rooms.html')text=text.replace('<script src="/rooms.js">','<style>'+mobileCSS+'</style><script src="/rooms.js">')
   writeFileSync(output+'/'+name,text)
 }

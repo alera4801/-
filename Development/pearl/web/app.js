@@ -53,3 +53,23 @@ $('#redeem').onclick=()=>{
   code=u.hash.slice(8);$('#ticket').value='';$('#paste').hidden=true;render().catch(error)
  }catch{$('#status').textContent='Нужна ссылка от этого сервера.'}
 }
+
+for(const input of [$('#pass'),$('#confirm')]){
+ const toggle=document.createElement('button')
+ toggle.type='button'
+ function reveal(show){
+  input.type=show?'text':'password'
+  toggle.setAttribute('aria-label',show?'Скрыть пароль':'Показать пароль')
+  toggle.innerHTML='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M2 12Q12 -3 22 12Q12 27 2 12Z"/><circle cx="12" cy="12" r="3"/>'+(show?'<path d="M3 3L21 21"/>':'')+'</svg>'
+ }
+ toggle.onpointerdown=e=>e.preventDefault()
+ toggle.onclick=()=>reveal(input.type==='password')
+ input.form.addEventListener('reset',()=>reveal(false))
+ document.addEventListener('visibilitychange',()=>{if(document.hidden)reveal(false)})
+ input.after(toggle);reveal(false)
+}
+window.volnaBack=()=>{
+ if(!$('#paste').hidden){$('#paste').hidden=true;return true}
+ if(!code)return false
+ code='';$('#auth').reset();render().catch(error);return true
+}

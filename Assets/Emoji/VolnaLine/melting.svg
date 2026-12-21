@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100" fill="none" stroke-linecap="round" stroke-linejoin="round">
+ <defs>
+  <path id="edge" d="M6 49C6 24 25 4 50 4C75 4 94 24 94 49Q94 56 91 63C88 70 98 68 98 74C98 81 78 77 76 82C74 86 88 85 86 91C84 96 65 91 52 95C38 99 31 92 18 94C5 96 7 87 15 87L27 86C33 85 33 80 26 80H9C0 80 0 72 9 72H14C22 72 21 66 14 66C7 66 6 57 6 49Z"/>
+ </defs>
+ <use href="#edge" stroke="#09f6ff" stroke-width="3.8"/>
+ <use href="#edge" stroke="#e3ffff" stroke-width="1.35"/>
+ <path d="M24 23Q30 15 41 13" stroke="#88faff" stroke-width="5"/>
+ <path d="M24 22Q30 16 39 13M15 37L17 32" stroke="#fff" stroke-width="2.5"/>
+ <g fill="#deffff"><circle cx="36" cy="38" r="5"/><circle cx="68" cy="49" r="5"/></g>
+ <path d="M35 56Q45 70 64 65" stroke="#deffff" stroke-width="4.5"/>
+ <path d="M46 86Q53 86 59 84M85 60L86 56" stroke="#92ffff" stroke-width="2.6"/>
+</svg>

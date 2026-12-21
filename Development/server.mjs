@@ -286,7 +286,7 @@ const server=http.createServer(async(req,res)=>{
  const now=Date.now();for(const [k,v] of attempts)if(v.until<=now)attempts.delete(k)
  const rate=attempts.get(ip)||{until:now+60000,count:0};attempts.set(ip,rate)
  if(++rate.count>10||attempts.size>500)return send(429,{error:'Повтори через минуту.'})
- if(typeof b?.password!=='string'||b.password.length<15||b.password.length>128)fail(400,'Пароль должен содержать от 15 до 128 символов.')
+ if(typeof b?.password!=='string'||b.password.length<10||b.password.length>128)fail(400,'Пароль должен содержать от 10 до 128 символов.')
  const key=token()
  await serial(async()=>{
  const name=typeof b.name==='string'?b.name.trim().normalize('NFC'):'',handle=name.toLowerCase()

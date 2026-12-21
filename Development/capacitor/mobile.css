@@ -1,27 +1,78 @@
 #bottom footer{display:flex;align-items:center;gap:0;padding:6px max(5px,env(safe-area-inset-right)) max(6px,env(safe-area-inset-bottom)) max(5px,env(safe-area-inset-left));background:#0b2231}
 #bottom footer{align-items:flex-end;background:#0b2231;position:relative;isolation:isolate}
-#bottom footer:before{content:"";position:absolute;inset:6px 58px 6px 5px;background:#183847;border-radius:24px;z-index:-1}
-#bottom footer textarea{flex:1 1 0;min-width:0;width:0;min-height:48px;max-height:136px;padding:12px 2px;box-sizing:border-box;font:16px/22px system-ui;color:#f1fbff;caret-color:#72ebd8;border:0;background:transparent;outline:none;resize:none;overflow-y:auto;overflow-wrap:anywhere}
+#bottom footer:before{content:"";position:absolute;inset:6px 59px 6px 5px;background:#183847;border-radius:24px;z-index:-1}
+#bottom footer textarea{flex:1 1 0;min-width:0;width:0;min-height:48px;max-height:136px;padding:13px 2px;box-sizing:border-box;font:16px/22px system-ui;color:#f1fbff;caret-color:#72ebd8;border:0;background:transparent;outline:none;resize:none;overflow-y:auto;overflow-wrap:anywhere}
 #bottom footer textarea::placeholder{color:#aac4cc}
 #bottom footer button{display:grid;place-items:center;flex:0 0 48px;width:48px;height:48px;min-width:48px;padding:0;color:#7ce6df;background:transparent;border:none}
 #bottom footer button:active,#bottom footer [aria-expanded=true]{background:#194652}
 #bottom footer button svg{width:25px;height:25px;fill:none;stroke:currentColor;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round}
-#bottom footer .quickRecord,#bottom footer #send{margin-left:6px;background:#60e8d4;color:#082330;border-radius:50%}
-#bottom footer .quickRecord{touch-action:none;user-select:none;-webkit-touch-callout:none}
-#bottom footer .quickRecord:active{transform:scale(.94);background:#90f5e8}
-#bottom footer #send{background:#60e8d4;color:#082330}
-#bottom footer #send svg{fill:currentColor;stroke:none;width:28px;height:28px}
-#bottom footer #send.emptySend,#bottom footer #send:not(.emptySend)~.quickRecord,#bottom footer #stickers{display:none!important}
+#bottom footer #send,#bottom footer #send.emptySend[aria-expanded=false]{margin-left:6px;border-radius:50%;background:transparent;box-shadow:none;cursor:pointer}
+#bottom footer #stickers{display:none!important}
+#bottom footer #emojiBtn,#bottom footer #paperclip{border-radius:50%}
+#bottom footer .modeFan{right:5px;bottom:6px;z-index:4}
+#bottom footer .modeFan::before{
+ content:"";position:absolute;right:-5px;bottom:-6px;width:180px;height:176px;pointer-events:none;
+ background:radial-gradient(circle 145px at calc(100% - 29px) calc(100% - 30px),#0b3040 0 59%,#0b3040ec 69%,#0b304066 84%,transparent 100%)
+}
+#bottom footer .modeFan button{
+ border-radius:50%;background:#133c49;box-shadow:0 0 0 1px #53818a,0 4px 10px #01162055;
+ animation:none;transform:none;transition:none
+}
+#bottom footer .modeFan button:first-child{right:76px;bottom:23px}
+#bottom footer .modeFan button:last-child{right:16px;bottom:78px}
+#bottom footer .modeFan button.hot{background:#206274}
+#bottom footer .modeFan[inert]{pointer-events:none}
+/* Start both circles behind Send, then fan out on separate curves. */
+@media(prefers-reduced-motion:no-preference){
+ #bottom footer .modeFan:not([hidden]):not([inert])::before{animation:fanFadeIn 185ms ease-out both}
+ #bottom footer .modeFan:not([hidden]):not([inert]) button{
+  animation:floatVoice 320ms linear both
+ }
+ #bottom footer .modeFan:not([hidden]):not([inert]) button:last-child{
+  animation-name:floatVideo;animation-duration:355ms
+ }
+ #bottom footer .modeFan[inert]{animation:fanExit 260ms linear both}
+ #bottom footer .modeFan[inert]::before{animation:fanFadeIn 260ms ease-in reverse both}
+ #bottom footer .modeFan[inert] button{animation:returnVoice 260ms linear both}
+ #bottom footer .modeFan[inert] button:last-child{animation-name:returnVideo}
+}
+@keyframes fanFadeIn{from{opacity:0}to{opacity:1}}
+@keyframes floatVoice{
+ 0%{transform:translate3d(76px,23px,0) scale(.58)}
+ 25%{transform:translate3d(49px,20px,0) scale(.78)}
+ 50%{transform:translate3d(20px,12px,0) scale(.94)}
+ 75%{transform:translate3d(3px,1px,0) scale(1)}
+ 88%{transform:translate3d(0,-1px,0)}
+ 100%{transform:translate3d(0,0,0)}
+}
+@keyframes floatVideo{
+ 0%{transform:translate3d(16px,78px,0) scale(.58)}
+ 25%{transform:translate3d(15px,55px,0) scale(.76)}
+ 50%{transform:translate3d(11px,24px,0) scale(.93)}
+ 75%{transform:translate3d(3px,3px,0) scale(1)}
+ 88%{transform:translate3d(0,-2px,0)}
+ 100%{transform:translate3d(0,0,0)}
+}
+@keyframes fanExit{0%,85%{opacity:1}to{opacity:0}}
+@keyframes returnVoice{
+ 0%{transform:translate3d(0,0,0)}
+ 35%{transform:translate3d(17px,3px,0) scale(.88)}
+ 70%{transform:translate3d(56px,15px,0) scale(.52)}
+ 100%{transform:translate3d(76px,23px,0) scale(.14)}
+}
+@keyframes returnVideo{
+ 0%{transform:translate3d(0,0,0)}
+ 35%{transform:translate3d(2px,18px,0) scale(.88)}
+ 70%{transform:translate3d(10px,58px,0) scale(.52)}
+ 100%{transform:translate3d(16px,78px,0) scale(.14)}
+}
 #bottom #pearlGrid{max-height:min(300px,43dvh);overflow-y:auto;overscroll-behavior:contain;grid-template-columns:repeat(auto-fit,minmax(48px,1fr));gap:0;padding:0 8px 8px}
 #bottom #pearlGrid:not([hidden]){display:grid}
 #bottom #pearlGrid button{min-height:48px;font-size:25px;border:0;color:#d9f9ff;background:none;display:grid;place-items:center;padding:0}
-#bottom #pearlGrid[data-tab="1"]{grid-template-columns:repeat(auto-fit,minmax(96px,1fr));gap:4px}
-#bottom #pearlGrid[data-tab="1"]>button{width:100%;height:auto;min-width:0;aspect-ratio:1;padding:4px}
-#bottom #pearlGrid[data-tab="1"] img{width:100%;height:100%;min-width:0;min-height:0;object-fit:contain;pointer-events:none}
-#bottom #pearlGrid .emojiTools{grid-column:1/-1;display:flex;gap:6px;padding:5px 0}
-#bottom #pearlGrid .emojiTools>*{font:16px system-ui;min-width:0;flex:1;background:#183847;color:#ecffff;border:none;padding:8px;border-radius:14px;height:48px}
-#bottom #pearlGrid .emojiTools input{flex:1.35}
-#bottom #pearlGrid>p{grid-column:1/-1;text-align:center;color:#aac4cc}
+#bottom #pearlGrid[data-tab="stickers"]{grid-template-columns:repeat(3,minmax(0,1fr));gap:4px}
+#bottom #pearlGrid[data-tab="stickers"]>button{width:100%;height:auto;min-width:0;aspect-ratio:1;padding:4px}
+#bottom #pearlGrid[data-tab="stickers"] img{width:100%;height:100%;min-width:0;min-height:0;object-fit:contain;pointer-events:none}
+#bottom #pearlGrid img.bubbleFace{filter:url(#volnaGlass)}
 #bottom #pearlGrid>button{min-width:0;overflow:hidden}
 #bottom #pearlGrid>button:active{background:#194652;border-radius:12px}
 #bottom #pearlGrid .emojiTabs{grid-column:1/-1;display:grid;grid-template-columns:repeat(2,1fr);position:sticky;top:0;background:#0c2130;z-index:2}
@@ -32,3 +83,111 @@
 #sheet{overflow-y:auto;max-height:85dvh}
 #notice:not([hidden]){animation:waitBeforeNotice .9s step-end}
 @keyframes waitBeforeNotice{from{opacity:0}to{opacity:1}}
+
+#bottom #pearlGrid .stickerPacks{grid-column:1/-1;display:flex;position:sticky;top:48px;z-index:1;background:#0c2130;padding:0 2px 6px;gap:3px}
+#bottom #pearlGrid .stickerPacks button{flex:1 1 auto;padding:0 4px;border-radius:16px;font:600 13px/16px system-ui;color:#c0e0e3}
+#bottom #pearlGrid .stickerPacks [aria-pressed=true]{background:#194652;color:#76f4df}
+
+#bottom #pearlGrid[data-tab="emoji"]{display:flex;flex-direction:column;height:min(350px,44dvh);max-height:44dvh;overflow:hidden;padding:0}
+#bottom #pearlGrid .emojiTabs{flex:none}
+.emojiCategories{display:flex;flex:none;position:relative;overflow-x:auto;scrollbar-width:none;border-bottom:1px solid #21404e;padding:0 3px}
+#bottom #pearlGrid .emojiCategories button{flex:1 0 clamp(38px,9.7vw,48px);color:#94b6c5}
+.emojiCategories svg{width:23px;height:23px;stroke:currentColor;fill:none;stroke-width:1.8;stroke-linejoin:round;stroke-linecap:round}
+#bottom #pearlGrid .emojiCategories [aria-pressed=true]{color:#68f2df;background:radial-gradient(circle,#194653 17px,transparent 18px)}
+.emojiFeed{--cell:clamp(50px,14vw,62px);position:relative;overflow-y:auto;overscroll-behavior:contain;overflow-anchor:none;padding:0 10px 10px;flex:1;min-height:0}
+.emojiFeed section{display:block;padding:0;margin:0;background:none}
+.emojiFeed h3,.emojiBlock p{margin:0;padding:8px 6px 4px;font:600 13px/20px system-ui;color:#aac9d4}
+.emojiBlock p{grid-column:1/-1;font-weight:400;padding:3px 6px 8px}
+.emojiBlock{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));height:calc(var(--rows6) * var(--cell))}
+#bottom #pearlGrid .emojiBlock button{height:var(--cell);min-width:0}
+#bottom #pearlGrid .emojiBlock button:active{background:#194652;border-radius:14px}
+@media(max-width:359px){
+ .emojiBlock{grid-template-columns:repeat(5,minmax(0,1fr));height:calc(var(--rows5) * var(--cell))}
+}
+.glassEmoji{
+ display:inline-grid;place-items:center;width:1.45em;height:1.45em;vertical-align:middle;
+ line-height:1;pointer-events:none;color:#deffff
+}
+.glassEmoji.roundFace{background:url("VOLNA_RIM") center/contain no-repeat}
+.glassEmoji img,#pearlGrid .glassEmoji .pearl,.glassEmoji .pearl,.bigPearls .glassEmoji .pearl{
+ display:block;width:100%;height:100%;margin:0;object-fit:contain;
+ color:#deffff;background:none;box-shadow:none;border-radius:0;filter:none
+}
+.msg.bigPearls:not(.stamp),main.open .chat .msg.bigPearls.mine{
+ background:transparent;box-shadow:none;border:0
+}
+.msg.bigPearls::before,.msg.bigPearls::after{display:none}
+.draftGlyph .glassEmoji{font-size:16px}
+.draftGlyph .glassEmoji img,.draftGlyph .glassEmoji .pearl{position:absolute;inset:0}
+#pearlGrid .glassEmoji,.bigPearls .glassEmoji{width:clamp(42px,11.5vw,50px);height:auto;aspect-ratio:1}
+#sheet .emojiActions .glassEmoji{width:35px;height:35px}
+.msg .reactCount .glassEmoji{width:20px;height:20px}
+
+#bottom footer .draftEditor{position:relative;flex:1 1 0;min-width:0}
+#bottom footer .draftEditor textarea,#bottom footer .draftMirror{
+ display:block;width:100%;margin:0;padding:12px 2px;box-sizing:border-box;font:16px/24px system-ui;
+ white-space:pre-wrap;overflow-wrap:break-word;word-break:normal;letter-spacing:normal;scrollbar-width:none
+}
+#bottom footer .draftEditor textarea::-webkit-scrollbar{display:none}
+#bottom footer .draftMirror{display:none;position:absolute;inset:0;overflow:hidden;pointer-events:none;color:#f1fbff}
+#bottom footer .withEmoji .draftMirror{display:block}
+#bottom footer .withEmoji textarea{color:transparent;-webkit-text-fill-color:transparent;caret-color:#72ebd8}
+.draftMirror .draftGlyph{position:relative;color:transparent;visibility:hidden}
+.draftGlyph .glassEmoji{visibility:visible;position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);width:1.2em;height:1.2em;color:#fff1d9}
+#bottom footer #send.emptySend .sendArrow,#bottom footer #send:not(.emptySend) img{display:none}
+#bottom footer #send:not(.emptySend){background:linear-gradient(140deg,#87f9e2,#20bdcc);color:#062f40}
+#bottom footer #send .sendArrow{width:29px;height:29px;stroke-width:2.4}
+
+#sheet .artCredit{font-size:12px;line-height:1.45;opacity:.76;overflow-wrap:anywhere}
+#bottom #pearlGrid .glassEmoji svg.pearl,.msg .glassEmoji svg.pearl,#sheet .glassEmoji svg.pearl,#bottom footer .draftGlyph .glassEmoji svg.pearl{
+ fill:none;stroke:none;stroke-width:2.8;color:#e1ffff;shape-rendering:geometricPrecision
+}
+#bottom footer .draftGlyph .glassEmoji svg.pearl{stroke-width:3.6}
+
+/* Keep the 48 px play target while drawing a smaller disc. */
+main.open .chat .msg.soundMsg{
+ width:min(264px,92%);max-width:92%;padding:7px 14px 7px 8px;border-radius:20px;
+ grid-template-columns:48px minmax(44px,25%) minmax(80px,1fr);gap:0 8px;
+ background:linear-gradient(125deg,#104753,#103945);color:#efffff
+}
+main.open .chat .msg.soundMsg.mine{background:linear-gradient(125deg,#105b65,#104953)}
+main .soundMsg .clipPlay{background:radial-gradient(circle,#50e7de 0 18px,transparent 19px);color:#083440}
+main .soundMsg .clipPlay:active{background:radial-gradient(circle,#91fff1 0 18px,transparent 19px)}
+main .soundMsg .clipPlay svg{width:19px;height:19px;stroke:none;fill:currentColor}
+main .soundMsg:not(.playing) .clipPlay svg{transform:translateX(1px)}
+main .soundMsg>svg{max-height:38px;justify-self:center}
+main .soundMsg .soundSeek{min-width:0;padding-top:1px;font:500 12px/16px system-ui;font-variant-numeric:tabular-nums;display:grid;grid-template-columns:1fr auto;align-items:center}
+main .soundMsg .soundSeek>div{grid-column:1/-1;color:#b4d7dc}
+main .soundMsg .elapsedClip{color:#efffff}
+main .soundMsg .soundSeek input{
+ grid-column:1/-1;appearance:none;height:22px;border:0;border-radius:0;box-shadow:none;
+ background:linear-gradient(to right,#56eee0 var(--played,0%),#81b8c26b var(--played,0%)) center/100% 3px no-repeat
+}
+.soundSeek input::-webkit-slider-thumb{appearance:none;width:11px;height:11px;border-radius:50%;background:#56eee0}
+.soundSeek input::-moz-range-thumb{width:11px;height:11px;border:none;border-radius:50%;background:#56eee0}
+main .soundMsg .clipMenu{position:static;justify-self:start;min-height:18px;height:18px;width:42px;min-width:42px;justify-content:start;color:#a3cdd2;letter-spacing:2px;font-size:11px}
+main .soundMsg time{grid-column:2;align-self:center;min-height:18px;font:11px/18px system-ui;color:#b0d2d7;font-variant-numeric:tabular-nums}
+main .msg.soundMsg time .checks svg{width:16px;height:16px}
+main .soundMsg>.quote,main .soundMsg>.reactCount{grid-column:1/-1;justify-self:start}
+main .soundMsg>.reactCount{justify-self:end}
+
+#bottom .clipRecorder.audio{border:0;background:#071f2b;padding:6px 9px calc(7px + env(safe-area-inset-bottom))}
+.clipRecorder.audio .recBar{gap:8px;padding:8px 8px 8px 2px;border-radius:40px;background:#0d3543}
+.clipRecorder.audio .recPill{height:54px;padding:0 1px 0 12px;gap:6px;background:#062531}
+.clipRecorder.audio .recTime{flex:none;gap:6px;font:500 14px/1 system-ui;font-variant-numeric:tabular-nums}
+.clipRecorder.audio .recTime::before{width:8px;height:8px}
+.clipRecorder.audio .voiceMeter{margin:0;gap:clamp(1px,.6vw,3px);max-width:164px}
+.clipRecorder.audio .meterBar{flex:1 1 0;max-width:5px;min-width:0;background:#56e6da;border-radius:8px}
+.clipRecorder.audio .voiceMeter b{
+ display:block;position:static;flex:0 0 clamp(13px,4.2vw,18px);height:19px;
+ margin-left:clamp(1px,1vw,5px);background:#56e6da;opacity:1;
+ clip-path:polygon(0 50%,100% 0,82% 50%,100% 100%)
+}
+.clipRecorder.audio .recToggle svg{width:23px;height:23px;fill:currentColor;stroke:none}
+.clipRecorder.audio .trashClip svg{stroke:#ff929a;fill:none;width:23px;height:23px}
+.clipRecorder.audio .postClip img{width:50px;height:50px}
+@media(max-width:359px){
+ .clipRecorder.audio .recBar{gap:2px;padding:5px 5px 5px 0}
+ .clipRecorder.audio .recPill{padding-left:7px;gap:3px}
+ .clipRecorder.audio .voiceMeter{gap:1.5px}
+}

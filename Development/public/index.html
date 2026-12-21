@@ -5,9 +5,9 @@
 <h2 id="title">Волна</h2><p id="subtitle">Подключение…</p>
 <form id="auth" hidden>
 <label id="who" hidden>Имя<input id="name" autocomplete="nickname" maxlength="32" placeholder="Твоё имя"></label>
-<label>Пароль<input id="pass" type="password" minlength="15" maxlength="128" autocomplete="current-password" required></label>
-<p id="hint" class="small" hidden>От 15 символов. Сохрани пароль — он понадобится для повторного входа.</p>
-<label id="again" hidden>Повтори пароль<input id="confirm" type="password" autocomplete="new-password" maxlength="128"></label>
+<label for="pass">Пароль</label><div class="passwordField"><input id="pass" type="password" minlength="10" maxlength="128" autocomplete="current-password" required></div>
+<p id="hint" class="small" hidden>От 10 символов. Сохрани пароль — он понадобится для повторного входа.</p>
+<div id="again" hidden><label for="confirm">Повтори пароль</label><div class="passwordField"><input id="confirm" minlength="10" type="password" autocomplete="new-password" maxlength="128"></div></div>
 <button class="primary" id="submit">Войти</button></form><button type="button" id="ticketBtn" hidden>Есть приглашение</button><div id="paste" hidden><label>Одноразовая ссылка<input id="ticket" type="url" autocomplete="off" placeholder="Вставь приглашение"></label><button id="redeem">Продолжить</button></div>
 <div id="profile" hidden><p id="uuid" class="small"></p><h3>Диалоги</h3><p>Здесь появятся твои переписки.</p><button id="logout">Выйти</button></div>
 <p role="status" id="status"></p></div></div></div></main><script src="/app.js"></script></html>

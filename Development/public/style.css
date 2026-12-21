@@ -19,3 +19,8 @@ input{padding:10px 15px;border-radius:16px;background:#0b2232da;border:1px solid
 button{border:none;background:linear-gradient(130deg,#78ede1,#39cbd0);border-radius:28px;color:#082834;margin-top:24px;font-weight:650;cursor:pointer}
 :focus-visible{outline:2px solid #89fff3;outline-offset:3px}
 #status{color:#ffd7b1}.small{font-size:13px;color:#afd2de}button:disabled{opacity:.55}
+
+.passwordField{margin:6px 0 14px;position:relative;display:grid;align-items:center}
+#auth .passwordField input{padding-right:52px;margin:0;width:100%;min-height:48px}
+#auth .passwordField button{position:absolute;right:0;width:48px;height:48px;margin:0;padding:12px;border:0;background:transparent;color:#77e1dc}
+.passwordField svg{display:block;width:24px;height:24px}

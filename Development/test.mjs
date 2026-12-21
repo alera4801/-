@@ -12,11 +12,12 @@ let server
 async function start(){server=spawn(process.execPath,[file],opt);await once(server.stdout,'data')}
 async function stop(){server.kill();await once(server,'exit')}
 function issue(){execFileSync(process.execPath,[file,'invite'],opt);return readFileSync(cwd+'/data/invite.html','utf8').match(/#invite=([\w-]{43})/)[1]}
-const password=randomBytes(20).toString('hex')
+const password=randomBytes(5).toString('hex')
 const post=(p,b={},cookie='')=>fetch(base+'/'+p,{method:'POST',headers:{origin:base,'content-type':'application/json',cookie},body:JSON.stringify(b)})
 try{
 const old=issue(),code=issue();await start()
 assert.equal((await fetch(base)).status,200)
+assert.equal((await post('register',{code,password:password.slice(1),name:'Тест'})).status,400)
 const reg=code=>post('register',{code,password,name:'Тест'})
 assert.equal((await reg(old)).status,409)
 let results=await Promise.all([reg(code),reg(code)])

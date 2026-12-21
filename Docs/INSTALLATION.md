@@ -1,5 +1,81 @@
 # Обслуживание «Волны» 0.12
 
+## Меню записи · 22.12.2026
+
+Стили меню записи включены в rooms.html через mobile.mjs. Локальное превью перезагружено.
+
+## Стикеры · 22.12.2026
+
+Локальное превью обновлено через mobile.mjs и rooms.html. Исходные WebP не менялись.
+
+## Силуэты эмодзи · 22.12.2026
+
+Для обновления локального каталога выполнить node mobile.mjs из Development/capacitor. Сборка включает silhouettes.mjs. На эмуляторе обновлено локальное веб-превью.
+
+## Уведомления Android · 22.12.2026
+
+Стенд использует APK/Volna-0.22-local-alerts.apk, SHA-256 fd6b58541863bbf5251fce1700f8ff73918b5dd811950bf24753685ce72676e6. Для локального запуска нужны служба volna-dev-preview, adb reverse tcp:8787 tcp:8787 и разрешение уведомлений. Рабочий сервер не обновлялся.
+
+## Запись голосового · 21.12.2026
+
+После сборки node capacitor/mobile.mjs из Development обновить rooms.js и rooms.html вместе.
+
+## Выравнивание плеера · 21.12.2026
+
+После сборки node capacitor/mobile.mjs из Development обновить rooms.js и rooms.html вместе.
+
+## Голосовые сообщения · 21.12.2026
+
+После сборки node capacitor/mobile.mjs из Development обновить rooms.js и rooms.html. Изменения плеера не требуют обновления сервера.
+
+## Категории эмодзи · 21.12.2026
+
+После сборки node capacitor/mobile.mjs из Development обновить rooms.js и rooms.html. Недавние продолжают использовать локальный список volnaRecent без миграции.
+
+## Тающий смайлик · 21.12.2026
+
+SVG для 🫠 хранится в Assets/Emoji/VolnaLine/melting.svg и включается в emoji.json при сборке mobile.mjs.
+
+## Неоновые контуры · 21.12.2026
+
+Файл Assets/Emoji/VolnaLine/rim.svg встраивается в rooms.html при запуске node capacitor/mobile.mjs из Development. Обновлять rooms.html, rooms.js и emoji.json вместе.
+
+## Векторные эмодзи и ввод · 21.12.2026
+
+Вместо прежнего растрового каталога сборка использует Assets/Emoji/VolnaLine/graphics.json. Лицензия, авторство и порядок повторной генерации указаны в соседнем README.md. Для обновления выполнить node capacitor/mobile.mjs из Development и заменить rooms.js, rooms.html и emoji.json на стенде. Локальный тестовый процесс запущен как временный пользовательский сервис volna-dev-preview.
+
+## VolnaGlass · 21.12.2026
+
+Для сборки нужен Assets/Emoji/VolnaGlass/glass.json. Из Development выполнить node capacitor/mobile.mjs. Обновить rooms.html, rooms.js и emoji.json вместе. Встроенный в приложение emoji.json содержит картинки базового набора, загрузка с внешних ресурсов не требуется.
+
+## Движение кнопок записи · 21.12.2026
+
+Анимации floatVoice и floatVideo находятся в capacitor/mobile.css. После сборки мобильных ресурсов обновить rooms.html на локальном стенде.
+
+## Анимация дуги · 21.12.2026
+
+Изменены rooms.js и mobile.css. Обновлять оба ресурса rooms.js и rooms.html после сборки mobile.mjs.
+
+## Панель Pearl · 21.12.2026
+
+Стили дуги и сетки находятся в Development/capacitor/mobile.css. После изменения пересобрать ресурсы через node capacitor/mobile.mjs из Development. Порядок запуска локального стенда прежний.
+
+## Дуга и эмодзи · 21.12.2026
+
+Для сборки mobile.mjs нужны Assets/Emoji/*.webp. Исходный шрифт Noto Color Emoji от Google, условия SIL OFL в Assets/Emoji/LICENSE. Примеры интерфейса хранятся в Assets/References.
+
+## Стикеры Android · 21.12.2026
+
+Для node capacitor/mobile.mjs из Development нужны обе папки Assets/Stickers/Kitten и Assets/Stickers/Sweet-Couple. Список и постоянные коды находятся в capacitor/sticker-packs.mjs. При добавлении изображений сохранять значения существующих кодов.
+
+## Локальный стенд Android · 21.12.2026
+
+Локальный стенд на этом компьютере использует Node и синтетическую SQLite. Из Development выполнить node capacitor/mobile.mjs и скопировать файлы из capacitor/android/app/src/main/assets/mobile в build/volna-dev/public. Для запуска остановленного стенда в build/volna-dev выполнить node --env-file=.env server.mjs --local-preview. В другом терминале выполнить adb -s emulator-5554 reverse tcp:8787 tcp:8787 и adb -s emulator-5554 shell am start -n ru.volna.local/.Local. Локальная оболочка WebView зависит от стенда. APK/Volna-0.22-local.apk имеет SHA-256 60ad3c54552ff27389ac163055656ff3937ca9505c5119b7c20f3587aaf66de6. Сборку не публиковать.
+
+## Проверка VPS и Android FI · 21.12.2026
+
+APK/Volna-0.22-FI-online.apk устанавливается отдельно как ru.volna.fi с отладочной подписью. Не удалять QA13. Требуется отдельный вход. SHA-256 ec38688a12fd98405f09b4532b4171467f461e5671a40dac22c31755c71ce86d.
+
 ## Реакции и эмодзи · Development · 21.12.2026
 
 Обновлённый emoji.json войдёт в следующую сборку Android.

@@ -1,5 +1,17 @@
 // Use ordinary posts for interoperability with the deployed 0.13 API.
 // Keep the raw snapshot intact so WebSocket deltas can be applied repeatedly.
+const stickerCodes=new Map()
+const stickerMessages=new Map()
+for(const set of extraPacks){
+ set.start=pack.length
+ for(const item of set.items){
+  const index=pack.length
+  pack.push(item.src)
+  titles.push(set.name+' · '+item.label)
+  stickerCodes.set(item.id,index)
+  stickerMessages.set(index,'Стикер · '+titles[index]+' ['+item.id+']')
+ }
+}
 let displayPosts=new Map()
 const reactionPosts=new Map()
 const outgoing=new Map()
@@ -10,6 +22,9 @@ function sendInOrder(body){
  return next.finally(()=>{if(outgoing.get(body.dest)===next)outgoing.delete(body.dest)})
 }
 function encodeChat(path,body){
+ if(path==='post'&&stickerMessages.has(body.stamp)){
+  body={...body,body:stickerMessages.get(body.stamp),stamp:null}
+ }
  if(path==='post'&&body.replyTo){
   const text='↩ '+body.replyTo+'\n'+body.body
   if(text.length>1600)throw Error('Сократите ответ до 1561 символа')
@@ -44,8 +59,14 @@ function unpackChat(x){
    const target=displayPosts.get(reply[1])
    p.replyTo=target&&dialog(target)===dialog(p)?target.id:null
    p.body=p.body.slice(reply[0].length)
+  }
+  const sticker=/^Стикер · .+ \[([a-z]+-\d+)\]$/.exec(p.body)
+  if(sticker&&p.stamp==null&&stickerCodes.has(sticker[1])){
+   p.stamp=stickerCodes.get(sticker[1])
+   p.body='Стикер · '+titles[p.stamp]
    continue
   }
+  if(reply)continue
   const match=/^Реакция (❤️|👍|😂|😮|😢|🔥|—) · ([a-f0-9-]{36})$/.exec(p.body)
   if(!match)continue
   const target=displayPosts.get(match[2])
@@ -71,22 +92,100 @@ function unpackChat(x){
  return {...x,posts:[...displayPosts.values()]}
 }
 
+const segments=typeof Intl.Segmenter==='function'?new Intl.Segmenter('ru',{granularity:'grapheme'}):null
+const glassPattern=segments?null:new RegExp('('+[...glassValues].sort((a,b)=>b.length-a.length).map(v=>v.replaceAll('*','\\*')).join('|')+')','gu')
+function emojiImage(value,label){
+ const icon=document.createElement('span')
+ icon.className=roundFaces.has(value)?'glassEmoji roundFace':'glassEmoji'
+ icon.setAttribute('role','img')
+ icon.setAttribute('aria-label',label||value)
+ const original=pearls.indexOf(value)
+ if(original!==-1&&roundFaces.has(value)){
+  icon.innerHTML=pearlFace(original)
+  return icon
+ }
+ const img=new Image()
+ img.alt=value
+ img.draggable=false
+ icon.append(img)
+ emojiCatalog().then(data=>{
+  const entry=data.byValue.get(value)
+  if(!label)icon.setAttribute('aria-label',entry[1])
+  img.src='data:image/svg+xml;base64,'+entry[4]
+ }).catch(()=>{icon.textContent='◇'})
+ return icon
+}
+const renderedEmojiText=new WeakMap()
+function mobileText(el,text,draft=false){
+ if(renderedEmojiText.get(el)===text)return
+ renderedEmojiText.set(el,text)
+ el.textContent=''
+ if(!/\p{Extended_Pictographic}|\p{Regional_Indicator}|\u20e3/u.test(text)){el.textContent=text;return}
+ const parts=segments?Array.from(segments.segment(text),x=>x.segment):text.split(glassPattern)
+ let count=0,plain=''
+ for(const part of parts){
+  const value=glassValues.has(part)?part:part+'\uFE0F'
+  if(!glassValues.has(value)){plain+=part;continue}
+  if(plain){el.append(plain);plain=''}
+  const icon=emojiImage(value)
+  if(draft){
+   // Keep native grapheme advances so the caret and line breaks match the textarea.
+   const slot=document.createElement('span')
+   slot.className='draftGlyph'
+   slot.append(part,icon)
+   el.append(slot)
+  }else el.append(icon)
+  count++
+ }
+ if(plain)el.append(plain)
+ if(count&&count<=3&&el.classList.contains('msg')&&!el.textContent.trim())el.classList.add('bigPearls')
+}
 function mobileComposer(send,field){
  const footer=field.parentElement,form=footer.closest('form')
  const grid=$('#pearlGrid'),tray=$('#tray'),em=$('#emojiBtn'),photo=$('#paperclip')
  const tabs=document.createElement('div')
  tabs.className='emojiTabs'
- const faces=[...grid.children]
  const stickers=[...tray.children]
- const search=document.createElement('input'),group=document.createElement('select')
- search.type='search';search.placeholder='Поиск эмодзи';search.setAttribute('aria-label',search.placeholder)
- search.onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();search.blur()}}
- group.setAttribute('aria-label','Категория')
- group.add(new Option('Все',''));group.add(new Option('Недавние','recent'))
- const tools=document.createElement('div')
- tools.className='emojiTools';tools.append(search,group)
- let data,rows=[],index=0
- const recent=()=>[...new Set(Array.from(localStorage.volnaRecent?.split('|')||[]).filter(Boolean))]
+ const packs=[{name:'Пузырёк',start:0},...extraPacks]
+ const chooser=document.createElement('div')
+ chooser.className='stickerPacks'
+ chooser.setAttribute('role','group')
+ chooser.setAttribute('aria-label','Наборы стикеров')
+ let selected=0
+ function showPack(index){
+  selected=index
+  const set=packs[index]
+  const end=packs[index+1]?.start??stickers.length
+  Array.from(chooser.children).forEach((b,k)=>b.setAttribute('aria-pressed',String(index===k)))
+  grid.replaceChildren(tabs,chooser,...stickers.slice(set.start,end))
+  grid.scrollTop=0
+  dock()
+ }
+ packs.forEach((set,index)=>{
+  const button=document.createElement('button')
+  button.type='button';button.textContent=set.name
+  button.onclick=()=>showPack(index)
+  chooser.append(button)
+ })
+ const rail=document.createElement('div'),feed=document.createElement('div')
+ rail.className='emojiCategories'
+ rail.setAttribute('role','group')
+ rail.setAttribute('aria-label','Категории эмодзи')
+ feed.className='emojiFeed'
+ const categories=[
+  ['recent','Недавние','M12 3a9 9 0 1 0 9 9 9 9 0 0 0-9-9M12 7v5l3 2'],
+  [0,'Смайлики и эмоции','M12 3a9 9 0 1 0 9 9 9 9 0 0 0-9-9M8.5 9v1m7-1v1M8 14q4 5 8 0'],
+  [1,'Люди и жесты','M12 3a4 4 0 1 0 0 8 4 4 0 1 0 0-8M4 21v-2c0-7 16-7 16 0v2Z'],
+  [3,'Животные и природа','M7 20c-6-2 1-10 5-10s11 8 5 10q-5-2-10 0ZM4 8a1.6 2 0 1 0 .1 0M9 3a1.6 2 0 1 0 .1 0M15 3a1.6 2 0 1 0 .1 0M20 8a1.6 2 0 1 0 .1 0'],
+  [4,'Еда и напитки','M12 8C2 3 1 14 7 20q2 2 5 0 3 2 5 0c6-6 5-17-5-12ZM12 8q-1-5-5-5M13 6q0-4 5-4-1 4-5 4Z'],
+  [5,'Путешествия и места','M3 13l2-6q.5-2 3-2h8q2.5 0 3 2l2 6v6H3ZM4 12h16M6 15h2m8 0h2M5 19v2m14-2v2'],
+  [6,'Занятия','M12 3a9 9 0 1 0 9 9 9 9 0 0 0-9-9M12 8l4 3-1.5 4.5h-5L8 11ZM12 3v5M8 11l-4-1m12 1 4-1M9.5 15.5 7 19m7.5-3.5L17 19'],
+  [7,'Предметы','M9 17c0-4-4-4-4-9a7 7 0 0 1 14 0c0 5-4 5-4 9ZM10 21h4'],
+  [8,'Символы','M12 21C-8 9 7-2 12 7c5-9 20 2 0 14Z'],
+  [9,'Флаги','M5 22V4c5-4 9 4 15 0v11c-6 4-10-4-15 0']
+ ]
+ let data,sections=[],activeGroup=-1
+ const recent=()=>[...new Set((localStorage.volnaRecent||'').split('|').filter(Boolean))]
  function insert(value){
   if(field.value.length+value.length-field.selectionEnd+field.selectionStart>field.maxLength)return
   field.setRangeText(value,field.selectionStart,field.selectionEnd,'end')
@@ -94,71 +193,124 @@ function mobileComposer(send,field){
   field.scrollTop=field.scrollHeight
   localStorage.volnaRecent=[value,...recent().filter(v=>v!==value)].slice(0,32).join('|')
  }
- function appendPage(){
-  const page=document.createDocumentFragment()
-  for(const [value,label] of rows.slice(index,index+48)){
-   const b=document.createElement('button')
-   b.type='button';b.textContent=value;b.setAttribute('aria-label',label)
-   b.onclick=()=>insert(value);page.append(b)
-  }
-  index+=48;grid.append(page)
+ function emojiButton([value,label]){
+  const b=document.createElement('button')
+  b.type='button';b.setAttribute('aria-label',label)
+  b.append(emojiImage(value,label))
+  b.onclick=()=>insert(value)
+  return b
  }
- function renderEmoji(){
-  if(grid.dataset.tab!=='0')return
-  const query=search.value.toLowerCase().trim(),category=group.value
-  grid.querySelectorAll(':scope>button,:scope>p').forEach(el=>el.remove())
-  if(!query&&!category)grid.append(...faces)
-  if(!data)return
-  const list=category==='recent'?recent().map(v=>data.byValue.get(v)).filter(Boolean):data.entries
-  rows=list.filter(([v,label,g,tags])=>
-   (!category||category==='recent'||String(g)===category)&&(!query||(v+' '+label+' '+tags).includes(query)))
-  index=0;grid.scrollTop=0;appendPage()
-  if(!rows.length){
+ function refreshRecent(){
+  if(!sections.length)return
+  const list=recent().map(v=>data.byValue.get(v)).filter(Boolean)
+  const row=sections[0].querySelector('.emojiBlock')
+  row.replaceChildren(...list.map(emojiButton))
+  if(!list.length){
    const note=document.createElement('p')
-   note.textContent=category==='recent'?'Пока нет недавних эмодзи':'Ничего не найдено'
-   grid.append(note)
+   note.textContent='Здесь появятся выбранные эмодзи'
+   row.append(note)
   }
  }
- search.oninput=group.onchange=renderEmoji
- grid.onscroll=()=>{
-  if(grid.dataset.tab==='0'&&index<rows.length&&grid.scrollHeight-grid.scrollTop-grid.clientHeight<140)appendPage()
+ function trackGroup(){
+  if(!sections.length||!feed.clientHeight)return
+  let current=0
+  for(let i=1;i<sections.length&&sections[i].offsetTop<=feed.scrollTop+3;i++)current=i
+  if(current===activeGroup)return
+  activeGroup=current
+  Array.from(rail.children).forEach((b,i)=>b.setAttribute('aria-pressed',String(current===i)))
+  const b=rail.children[current]
+  if(b.offsetLeft<rail.scrollLeft||b.offsetLeft+b.offsetWidth>rail.scrollLeft+rail.clientWidth)
+   rail.scrollLeft=b.offsetLeft-(rail.clientWidth-b.offsetWidth)/2
  }
- async function loadEmoji(){
-  if(data)return
+ feed.onscroll=trackGroup
+ // Reserve each block's height so distant categories are reachable immediately.
+ const observer=new IntersectionObserver(records=>{
+  for(const {target,isIntersecting} of records){
+   if(isIntersecting&&!target.childElementCount)target.append(...target.entries.map(emojiButton))
+   else if(!isIntersecting&&!target.contains(document.activeElement))target.replaceChildren()
+  }
+ },{root:feed,rootMargin:'280px 0px'})
+ function buildSections(){
+  for(const [key,title,path] of categories){
+   const section=document.createElement('section'),heading=document.createElement('h3')
+   section.dataset.category=key;heading.textContent=title
+   section.append(heading);sections.push(section);feed.append(section)
+   const button=document.createElement('button')
+   button.type='button';button.setAttribute('aria-label',title);button.title=title
+   button.innerHTML=icon(path)
+   button.onclick=()=>{
+    if(key==='recent')refreshRecent()
+    feed.scrollTop=section.offsetTop
+    trackGroup()
+   }
+   rail.append(button)
+   const rows=key==='recent'?[]:data.entries.filter(e=>e[2]===key)
+   for(let n=0;n<Math.max(1,rows.length);n+=30){
+    const block=document.createElement('div')
+    block.className='emojiBlock';section.append(block)
+    if(key==='recent')continue
+    block.entries=rows.slice(n,n+30)
+    for(const cols of [5,6])block.style.setProperty('--rows'+cols,Math.ceil(block.entries.length/cols))
+    observer.observe(block)
+   }
+  }
+ }
+ async function showEmoji(){
+  grid.replaceChildren(tabs,rail,feed)
   try{
    const catalog=await emojiCatalog()
-   if(data||!grid.isConnected)return
-   data=catalog
-   for(const g of data.groups)group.add(new Option(g.message,String(g.order)))
-   renderEmoji()
+   if(!grid.isConnected||grid.dataset.tab!=='emoji')return
+   if(!data){data=catalog;buildSections()}
+   refreshRecent()
+   feed.scrollTop=0;rail.scrollLeft=0;trackGroup()
+   dock()
   }catch{hint('Не удалось открыть каталог эмодзи')}
  }
- const buttons=['Эмодзи','Стикеры'].map((label,i)=>{
+ const buttons=[['emoji','Эмодзи'],['stickers','Стикеры']].map(([tab,label],i)=>{
   const btn=document.createElement('button')
   btn.type='button';btn.textContent=label;tabs.append(btn)
   btn.onclick=()=>{
    buttons.forEach((b,k)=>b.setAttribute('aria-pressed',String(i===k)))
-   grid.dataset.tab=String(i);grid.scrollTop=0
-   grid.replaceChildren(tabs,...(i?stickers:[tools]))
-   if(!i)renderEmoji()
+   grid.dataset.tab=tab;grid.scrollTop=0
+   if(tab==='stickers')showPack(selected)
+   else if(!grid.hidden)showEmoji()
+   dock()
   }
   return btn
  })
  buttons[0].click()
  for(const b of stickers)b.addEventListener('click',closePearls)
  const original=em.onclick
- em.onclick=()=>{original();if(!grid.hidden)loadEmoji();dock()}
+ em.onclick=()=>{
+  original()
+  if(!grid.hidden&&grid.dataset.tab==='emoji')showEmoji()
+  dock()
+ }
  em.setAttribute('aria-label','Эмодзи и стикеры')
  footer.prepend(em)
  field.after(photo)
  $('.pearlRail').remove()
- bindRecordSwitch(footer,form,field)
- send.setAttribute('aria-label','Отправить')
- send.innerHTML='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 3l20 9-20 9 2-8 12-1-12-1z"/></svg>'
+ bindVoice(send,field)
+ const editor=document.createElement('div'),mirror=document.createElement('div')
+ editor.className='draftEditor'
+ mirror.className='draftMirror'
+ mirror.setAttribute('aria-hidden','true')
+ field.before(editor)
+ editor.append(field,mirror)
+ const scrollDraft=()=>{mirror.scrollTop=field.scrollTop;mirror.scrollLeft=field.scrollLeft}
+ field.addEventListener('scroll',scrollDraft)
+ const arrow='<svg class="sendArrow" viewBox="0 0 32 32" aria-hidden="true"><path d="M4 15 27 5l-8 23-4-10-11-3Z M15 18 27 5"/></svg>'
+ send.innerHTML=clipIcon('send')+arrow
  const syncButton=()=>{
-  send.classList.toggle('emptySend',!field.value.trim())
+  const ready=!!field.value.trim()
+  if(ready)closeFan()
+  send.classList.toggle('emptySend',!ready)
+  send.setAttribute('aria-label',ready?'Отправить сообщение':'Выбрать голосовое или видеокружок')
   field.style.height='auto'
-  field.style.height=Math.min(136,field.scrollHeight+2)+'px'
+  field.style.height=Math.min(136,field.scrollHeight)+'px'
+  mobileText(mirror,field.value,true)
+  editor.classList.toggle('withEmoji',!!mirror.querySelector('.draftGlyph'))
+  scrollDraft()
  }
  field.onkeydown=e=>{
   if(e.key==='Enter'&&(e.ctrlKey||e.metaKey)&&!e.isComposing){e.preventDefault();form.requestSubmit()}
@@ -166,67 +318,15 @@ function mobileComposer(send,field){
  field.addEventListener('input',syncButton);syncButton()
 }
 
-function bindRecordSwitch(footer,form,field){
- const b=document.createElement('button')
- b.type='button';b.className='quickRecord';footer.append(b)
- function select(mode){
-  b.dataset.mode=mode
-  const label=mode==='voice'?'Голосовое':'Видеокружок'
-  b.setAttribute('aria-label',label+'. Касание — сменить режим, удержание — записать')
-  b.innerHTML=icon(mode==='voice'?'M9 5a3 3 0 0 1 6 0v7a3 3 0 0 1-6 0zM5 11v1a7 7 0 0 0 14 0v-1M12 19v3':'M22 12a10 10 0 1 1-20 0 10 10 0 1 1 20 0M10 8l6 4-6 4z')
-  return label
- }
- select(localStorage.volnaRecording==='video'?'video':'voice')
- function swap(){
-  const label=select(b.dataset.mode==='voice'?'video':'voice')
-  localStorage.volnaRecording=b.dataset.mode
-  hint(label+' · удерживайте для записи')
- }
- b.oncontextmenu=e=>e.preventDefault()
- b.onclick=e=>{if(e.detail===0)swap()}
- b.onpointerdown=e=>{
-  if(!e.isPrimary||e.button!==0||recorderUI)return
-  e.preventDefault()
-  let session,held=false
-  const timer=setTimeout(()=>{
-   if(!form.isConnected)return
-   held=true;closePearls();field.blur()
-   setupRecord(b.dataset.mode,form)
-   session=recorderUI
-   if(!session)return
-   $('.clipRecorder .recToggle').click()
-   hint('← Отмена   ·   ↑ Закрепить   ·   Отпустить для отправки')
-  },260)
-  function stop(){
-   clearTimeout(timer)
-   window.removeEventListener('pointermove',move,true)
-   window.removeEventListener('pointerup',end,true)
-   window.removeEventListener('pointercancel',end,true)
-   window.removeEventListener('blur',abort)
-  }
-  function abort(){stop();session?.exit()}
-  function move(p){
-   if(p.pointerId!==e.pointerId)return
-   if(e.clientX-p.clientX>72){abort();hint('Запись отменена')}
-   else if(session&&e.clientY-p.clientY>64){stop();hint('Запись закреплена')}
-  }
-  function end(p){
-   if(p.pointerId!==e.pointerId)return
-   if(p.type==='pointercancel')return abort()
-   stop()
-   if(!held)swap()
-   else if(session&&session===recorderUI){$('#notice').hidden=true;session.releaseHold()}
-  }
-  window.addEventListener('pointermove',move,true)
-  window.addEventListener('pointerup',end,true)
-  window.addEventListener('pointercancel',end,true)
-  window.addEventListener('blur',abort)
- }
-}
-
 let catalogPromise
 function emojiCatalog(){
  return catalogPromise??=fetch('/emoji.json').then(r=>r.json()).then(data=>{
+  data.entries.forEach((row,i)=>{
+   const original=pearls.indexOf(row[0])
+   if(original!==-1)row[3]+=' '+pearlNames[original].toLowerCase()
+   row.push(data.images[i])
+  })
+  delete data.images
   data.byValue=new Map(data.entries.map(row=>[row[0],row]))
   return data
  }).catch(e=>{catalogPromise=null;throw e})

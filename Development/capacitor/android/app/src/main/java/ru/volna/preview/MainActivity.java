@@ -2,6 +2,7 @@ package ru.volna.preview;
 
 import android.os.Bundle;
 import androidx.activity.EdgeToEdge;
+import androidx.activity.OnBackPressedCallback;
 import androidx.core.view.ViewCompat;
 import androidx.core.view.WindowInsetsCompat;
 import androidx.core.graphics.Insets;
@@ -25,6 +26,7 @@ public class MainActivity extends BridgeActivity {
     private final ExecutorService worker = Executors.newSingleThreadExecutor();
     private String tailscale, cloudflare, proof;
     private boolean usingCloudflare, busy, failed, foreground;
+    private final ChatAlerts alerts=new ChatAlerts();
     private int misses;
     private final Runnable monitor = this::check;
 
@@ -69,6 +71,7 @@ public class MainActivity extends BridgeActivity {
                 super.onPageFinished(view,url);
                 if(url!=null&&url.startsWith((usingCloudflare?cloudflare:tailscale)+"/rooms.html"))
                     CookieManager.getInstance().flush();
+                alerts.pageChanged();
             }
             @Override public void onPageCommitVisible(WebView v,String url){
                 super.onPageCommitVisible(v,url);
@@ -127,13 +130,21 @@ public class MainActivity extends BridgeActivity {
         });
     }
 
+    @Override protected void onNewIntent(android.content.Intent intent){
+        super.onNewIntent(intent);
+        setIntent(intent);
+        alerts.pageChanged();
+    }
+
     @Override public void onResume(){
         super.onResume();
         foreground=true;
+        if(tailscale!=null)alerts.resume(this,bridge.getWebView(),usingCloudflare?cloudflare:tailscale);
         schedule(1200);
     }
     @Override public void onPause(){
         foreground=false;
+        alerts.pause();
         ui.removeCallbacks(monitor);
         if(tailscale!=null)CookieManager.getInstance().flush();
         super.onPause();
@@ -148,6 +159,11 @@ public class MainActivity extends BridgeActivity {
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
+        getOnBackPressedDispatcher().addCallback(this, new OnBackPressedCallback(true) {
+            @Override public void handleOnBackPressed() {
+                ChatBack.dispatch(bridge.getWebView(), () -> moveTaskToBack(true));
+            }
+        });
         EdgeToEdge.enable(this);
         View content=findViewById(android.R.id.content);
         ViewCompat.setOnApplyWindowInsetsListener(content,(v,insets)->{
