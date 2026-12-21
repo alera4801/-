@@ -464,6 +464,7 @@ function clearMotion(){
  for(const a of appearing.splice(0))a.cancel()
  motion?.cancel();motion=null
  rootView.style.transform='';rootView.style.boxShadow=''
+ under?.querySelector('.diveShade')?.remove()
  under?.remove()
 }
 function startMotion(from,to,ms,done){
@@ -485,29 +486,40 @@ function changeScreen(){
  render();dock()
  if(active<0){under=null;return}
  if(!opening||reduced.matches)return
+ diveChat(false)
+}
+function diveChat(reverse){
  revealList()
- const ease='cubic-bezier(.22,.65,.25,1)'
- const duration=240
- const fade=(el,dy,delay)=>{
-  if(el)appearing.push(el.animate([{opacity:0,transform:'translateY('+dy+'px)'},{opacity:1,transform:'translateY(0)'}],{duration:270,delay,easing:ease,fill:'backwards'}))
- }
- appearing.push(under.animate([{opacity:1},{opacity:0}],{duration:300,easing:'ease-in-out',fill:'forwards'}))
- motion=rootView.animate([{opacity:0,transform:'translate3d(22px,0,0)'},{opacity:1,transform:'translate3d(0,0,0)'}],{duration,easing:ease})
- fade(nav,-5,18)
- fade(box,9,42)
- fade(bottom,8,78)
- motion.onfinish=clearMotion
-
-
+ // The reference uses smoothstep. A cubic with linear time gives 3t² − 2t³.
+ const timing={duration:300,easing:'cubic-bezier(.333333,0,.666667,1)',fill:'both',direction:reverse?'reverse':'normal'}
+ const shade=document.createElement('div')
+ shade.className='diveShade'
+ shade.style.cssText='position:absolute;inset:0;background:#001424;z-index:100;pointer-events:none'
+ under.append(shade)
+ appearing.push(under.animate([
+  {transform:'translateX(-50%) scale(1)'},
+  {transform:'translateX(-50%) scale(1.16)'}
+ ],timing),shade.animate([{opacity:0},{opacity:.42}],timing))
+ motion=rootView.animate([{opacity:0,transform:'scale(.91)'},{opacity:1,transform:'scale(1)'}],timing)
+ motion.onfinish=reverse?returnToList:clearMotion
+}
+function returnToList(){
+ if(/^#chat/.test(location.hash))history.back()
+ else changeScreen()
 }
 function leaveChat(dx=0){
  if(returning)return
  returning=true
+ if(!dx&&under&&!reduced.matches){
+  if(motion&&appearing.length){
+   // A quick Back should retrace only the part already played.
+   motion.onfinish=returnToList
+   for(const a of [motion,...appearing])a.reverse()
+  }else diveChat(true)
+  return
+ }
  revealList()
- startMotion(dx,rootView.clientWidth,Math.max(120,235*(1-dx/rootView.clientWidth)),()=>{
-  if(/^#chat/.test(location.hash))history.back()
-  else changeScreen()
- })
+ startMotion(dx,rootView.clientWidth,Math.max(120,235*(1-dx/rootView.clientWidth)),returnToList)
 }
 rootView.addEventListener('touchstart',e=>{
  if(e.touches.length!==1){cancelDrag();return}
