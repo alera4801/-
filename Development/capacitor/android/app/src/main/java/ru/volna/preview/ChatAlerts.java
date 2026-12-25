@@ -1,6 +1,9 @@
 package ru.volna.preview;
 
 import android.app.Activity;
+import android.app.job.JobInfo;
+import android.app.job.JobScheduler;
+import android.content.ComponentName;
 import android.app.NotificationManager;
 import android.content.Intent;
 import android.content.pm.PackageManager;
@@ -17,6 +20,7 @@ public final class ChatAlerts {
     private WebView view;
     private String origin;
     private boolean asked;
+    private static final int CHECK_MESSAGES=724;
     private final Runnable ready=this::pageChanged;
 
     static String session(String origin) {
@@ -45,7 +49,9 @@ public final class ChatAlerts {
         if(url==null||!url.startsWith(origin+"/"))return;
         String key=session(origin);
         if(key==null){
+            activity.getSystemService(JobScheduler.class).cancel(CHECK_MESSAGES);
             activity.stopService(new Intent(activity,MessageService.class));
+            activity.getSystemService(NotificationManager.class).cancelAll();
             return;
         }
         if(!url.startsWith(origin+"/rooms.html"))return;
@@ -58,7 +64,13 @@ public final class ChatAlerts {
         }
         if(!activity.getSystemService(NotificationManager.class).areNotificationsEnabled())return;
         CookieManager.getInstance().flush();
-        activity.startForegroundService(new Intent(activity,MessageService.class)
+        JobScheduler jobs=activity.getSystemService(JobScheduler.class);
+        if(jobs.getPendingJob(CHECK_MESSAGES)==null){
+            jobs.schedule(new JobInfo.Builder(CHECK_MESSAGES,new ComponentName(activity,MessageService.class))
+                .setRequiredNetworkType(JobInfo.NETWORK_TYPE_ANY)
+                .setPeriodic(15*60*1000L).build());
+        }
+        activity.startService(new Intent(activity,MessageService.class)
             .putExtra("origin",origin).putExtra("activity",activity.getClass().getName()));
         String chat=activity.getIntent().getStringExtra(CHAT);
         if(chat!=null&&chat.matches("[a-f0-9-]{36}")){

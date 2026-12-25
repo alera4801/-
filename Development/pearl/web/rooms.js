@@ -48,7 +48,7 @@ function applySnapshot(x){
   if(!s)continue
   const time=messageTime.format(Number(p.created))
   s.t=Number(p.created)
-  if(!own&&!(s.category?p.viewedbyme:p.seen)&&s.id!==state[active]?.id)s.n++
+  if(!own&&!p.gone&&!(s.category?p.viewedbyme:p.seen)&&s.id!==state[active]?.id)s.n++
   if(!own&&!prev.has(p.id)&&ready&&!p.seen&&s!==state[active])ring=true
   s.m.push([p.body,own,time,p.stamp,!!p.edited,!!p.gone,!p.seen,1,p.id,s.category&&!own?names.get(p.author):'',!!p.delivered,!own&&!(s.category?p.viewedbyme:p.seen),p.media,p.duration])
  }
@@ -69,11 +69,42 @@ function applySnapshot(x){
 }
 let pending=0
 function sync(){pending++;chain=chain.then(pull).catch(error).finally(()=>pending--);return chain}
+// Scope drafts to the signed-in account and stable conversation ID, not the row index.
+const draftMemory=new Map()
+function draftKey(dest){return 'volna.draft.'+me.id+'.'+dest}
+function readDraft(dest){
+ const key=draftKey(dest)
+ if(draftMemory.has(key))return draftMemory.get(key)
+ try{return localStorage.getItem(key)||''}catch{return ''}
+}
+function saveDraft(dest,text){
+ const key=draftKey(dest),value=text.trim()?text:''
+ try{
+  if(value)localStorage.setItem(key,value)
+  else localStorage.removeItem(key)
+  draftMemory.delete(key)
+ }catch{draftMemory.set(key,value)}
+}
+function bindDraft(field,dest){
+ field.value=readDraft(dest)
+ field.addEventListener('input',()=>saveDraft(dest,field.value))
+}
+function recoverDraft(dest,body){
+ if(readDraft(dest))return
+ saveDraft(dest,body)
+ if(active<0){rows();return}
+ if(state[active]?.id!==dest)return
+ const field=$('footer input')
+ if(field&&!field.value.trim()){
+  field.value=body
+  field.dispatchEvent(new Event('input',{bubbles:true}))
+ }
+}
 async function add(i,body,_,stamp=null){
  const dest=state[i].id
  const target=replyDraft?.dest===dest?replyDraft:null
  try{await api('post',{dest,body,stamp,replyTo:target?.id});if(target&&target===replyDraft)clearReply();bubblePop();if(!live)await sync();if(i===active)box.scrollTop=box.scrollHeight}
- catch(e){if(i===active&&stamp===null&&!$('footer input').value){$('footer input').value=body;$('footer input').dispatchEvent(new Event('input',{bubbles:true}))}error(e)}
+ catch(e){if(stamp===null)recoverDraft(dest,body);error(e)}
 }
 let registeredTotal=0
 function refreshUserCount(){
@@ -82,7 +113,7 @@ function refreshUserCount(){
 }
 function menu(){
  panel('Профиль','<div id="identity"><span id="profileFace"></span><div><p id="account"></p><p id="profileTag"></p><p id="role"></p></div></div><button id="editProfile">Редактировать профиль</button><p id="networkInfo"></p>'+(me.role==='admin'?'<div role="status" style="display:flex;align-items:center;gap:12px;justify-content:space-between;margin:14px 0 6px;padding:14px;border-radius:16px;background:#103641;color:#e3faf9;font-size:15px">Зарегистрировано пользователей <strong id="registeredTotal" style="font-size:24px;color:#62eee1;font-variant-numeric:tabular-nums"></strong></div><button id="invite">Создать приглашение</button>':'')+'<button id="tone"></button><button id="out">Выйти из аккаунта</button>')
- mountDrawer();showIdentity();$('#networkInfo').textContent=live?'В сети · WebSocket подключён':'Резервная синхронизация'
+ mountDrawer();showIdentity();$('#networkInfo').textContent=live?'В сети':'Подключение…'
  refreshUserCount()
  $('#role').textContent=me.role==='admin'?'Администратор':'Участник'
  $('#tone').textContent=sound?'Выключить звук':'Включить звук'
@@ -156,7 +187,7 @@ function reactionIcon(emoji){
 }
 function decorateMessage(el,m){
  el.dataset.message=m[8]
- el.querySelectorAll('.quote,.reactCount').forEach(n=>n.remove())
+ el.querySelectorAll('.quote,.reactionRow').forEach(n=>n.remove())
  if(m[15]){
   const quote=document.createElement('span')
   quote.className='quote';quote.textContent=m[15].text
@@ -169,12 +200,16 @@ function decorateMessage(el,m){
   }
   el.prepend(quote)
  }
+ if(!m[14].length)return
+ const reactions=document.createElement('span')
+ reactions.className='reactionRow'
  for(const r of m[14]){
   const count=document.createElement('span')
   count.className='reactCount'+(r.mine?' selected':'')
   count.append(reactionIcon(r.emoji),' '+r.total)
-  el.append(count)
+  reactions.append(count)
  }
+ el.append(reactions)
 }
 function messageMenu(i,m){
  const mine=m[1]&&!m[5]
@@ -254,7 +289,28 @@ function receipt(m){
  const pending=unread(m)&&!m[10],label=!unread(m)?'Прочитано':pending?'Отправлено':'Доставлено';
  return '<span class="checks '+(unread(m)?'waiting':'seen')+'" role="img" aria-label="'+label+'" title="'+label+'">'+icon(pending?'M4 13l5 5L20 6':'M2 12l5 5L17 7M11 15l2 2L23 7')+'</span>'
 }
-function rows(){box.replaceChildren();let q=($('#q')?.value||'').trim().toLowerCase();state.map((_,i)=>i).sort((a,b)=>state[b].t-state[a].t).forEach(i=>{if(kind(i)!==tab)return;let s=state[i],m=s.m.at(-1)||['Нет сообщений',0,''];if(!data[i][0].toLowerCase().includes(q)&&!(directory.get(s.id)?.username&&('@'+directory.get(s.id).username).toLowerCase().includes(q)))return;let b=document.createElement('button');b.className='row';b.innerHTML=pic(i)+'<span class="mid"><b>'+safeName(data[i][0])+'</b><span class="sub"></span></span><span class="right"><time>'+(s.t&&dateLabel(s.t,new Date())!=='Сегодня'?new Date(s.t).toLocaleDateString('ru-RU'):m[2])+'</time>'+(s.n?'<span class="badge">'+s.n+'</span>':m[1]&&!m[5]?receipt(m):'')+'</span>';b.dataset.chat=s.id;const preview=b.querySelector('.sub');preview.dataset.preview=(m[1]&&!m[5]?'Вы: ':'')+m[0];showPreview(b);b.onclick=()=>{audio();location.hash='chat'+i};box.append(b)});drawPortraits();if(!box.children.length){
+function updateUnreadTabs(container){
+ const totals=labels.map(()=>0)
+ for(const chat of state)totals[chat.category]+=chat.n
+ container.querySelectorAll('.tabs button').forEach((button,index)=>{
+  const count=totals[index]
+  let badge=button.querySelector('.tabUnread')
+  if(!count){
+   badge?.remove()
+   button.removeAttribute('aria-label')
+   return
+  }
+  if(!badge){
+   badge=document.createElement('span')
+   badge.className='tabUnread'
+   badge.setAttribute('aria-hidden','true')
+   button.append(badge)
+  }
+  badge.textContent=count>99?'99+':String(count)
+  button.setAttribute('aria-label',labels[index]+', непрочитанных: '+count)
+ })
+}
+function rows(){updateUnreadTabs(bar);box.replaceChildren();let q=($('#q')?.value||'').trim().toLowerCase();state.map((_,i)=>i).sort((a,b)=>state[b].t-state[a].t).forEach(i=>{if(kind(i)!==tab)return;let s=state[i],m=s.m.at(-1)||['Нет сообщений',0,''];if(!data[i][0].toLowerCase().includes(q)&&!(directory.get(s.id)?.username&&('@'+directory.get(s.id).username).toLowerCase().includes(q)))return;let b=document.createElement('button');b.className='row';b.innerHTML=pic(i)+'<span class="mid"><b>'+safeName(data[i][0])+'</b><span class="sub"></span></span><span class="right"><time>'+(s.t&&dateLabel(s.t,new Date())!=='Сегодня'?new Date(s.t).toLocaleDateString('ru-RU'):m[2])+'</time>'+(s.n?'<span class="badge">'+s.n+'</span>':m[1]&&!m[5]?receipt(m):'')+'</span>';b.dataset.chat=s.id;const preview=b.querySelector('.sub');preview.dataset.preview=(m[1]&&!m[5]?'Вы: ':'')+m[0];showPreview(b);b.onclick=()=>{audio();location.hash='chat'+i};box.append(b)});drawPortraits();if(!box.children.length){
  box.innerHTML='<p class="note">'+(q?'Ничего не найдено':tab?'Здесь пока пусто':'Здесь появятся другие участники')+'</p>'
  if(!q&&!tab&&me.role==='admin'){box.insertAdjacentHTML('beforeend','<button id="inviteEmpty">Пригласить участника</button>');$('#inviteEmpty').onclick=()=>{menu();$('#invite').click()}}
 }}
@@ -386,8 +442,10 @@ function dateLabel(ms,today){
  const diff=Date.UTC(today.getFullYear(),today.getMonth(),today.getDate())-Date.UTC(date.getFullYear(),date.getMonth(),date.getDate())
  return diff===0?'Сегодня':diff===86400000?'Вчера':dayFormat.format(date)
 }
+let unreadBoundary=null,followNewest=true,chatHeight=0
 function messages(keep=false){
  const i=active,offset=box.scrollTop,atEnd=box.scrollHeight-offset-box.clientHeight<8;
+ if(!keep)unreadBoundary=state[i].m.find(m=>m[11]&&!m[5]&&!m[1])?.[8]||null
  const nodes=[],nextText=new Map()
  if(!state[i].m.length)box.innerHTML='<div class="empty">Нет сообщений</div>';
  const today=new Date()
@@ -401,6 +459,12 @@ function messages(keep=false){
     divider.textContent=lastDay=label
     nodes.push(divider)
    }
+  }
+  if(m[8]===unreadBoundary&&!m[5]){
+   const line=document.createElement('div')
+   line.className='unreadBoundary'
+   line.textContent='Непрочитанные сообщения'
+   nodes.push(line)
   }
   if(m[12]&&!m[5]){const media=renderMedia(m,i);decorateMessage(media,m);nodes.push(media);continue}
   const cached=renderedText.get(m[8])
@@ -419,10 +483,16 @@ function messages(keep=false){
  }
  renderedText=nextText
  if(!nodes.length)nodes.push(box.firstChild);reconcileMessages(nodes)
- box.scrollTop=keep&&!atEnd?offset:box.scrollHeight;checkJump()
+ const boundary=!keep&&box.querySelector('.unreadBoundary')
+ if(boundary){
+  box.scrollTop+=boundary.getBoundingClientRect().top-box.getBoundingClientRect().top-10
+ }else box.scrollTop=keep&&!atEnd?offset:box.scrollHeight
+ chatHeight=box.clientHeight
+ followNewest=box.scrollHeight-box.scrollTop-chatHeight<8
+ checkJump()
 }
 function render(){active=/^#chat[0-9]+$/.test(location.hash)?Number(location.hash.slice(5)):-1;if(active>=state.length)active=-1;if(active>=0)tab=kind(active);let i=active;$('main').className=i<0?'':'open';nav.innerHTML=(i<0?'<div><button id="homeLogo" aria-label="Экран приветствия"><svg aria-hidden="true" viewBox="0 0 128 128" fill="currentColor"><path d="M23 118C11 106 5 90 5 72C5 37 32 9 68 9C99 9 119 31 119 57C119 75 107 88 90 88C103 80 106 67 100 56C94 43 79 38 66 43C48 50 39 70 46 88C50 99 59 107 72 112C53 108 37 110 23 118ZM124 77C118 99 100 110 82 106C64 102 53 89 53 75C53 63 62 53 75 53C86 53 94 61 94 70C94 78 89 82 84 81C80 81 77 78 78 74C79 71 82 70 85 71C83 65 73 66 71 74C68 85 80 94 94 94C105 94 116 88 124 77Z"/></svg> ВОЛНА</button><h1>ДИАЛОГИ</h1></div>':'<button id=back aria-label="Назад"><svg aria-hidden="true" width="24" height="24" viewBox="0 0 24 24" fill="currentColor"><path d="M20 12H4m7-7-7 7 7 7" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></button>'+pic(i)+'<div class="mid"><b>'+safeName(data[i][0])+'</b><span id="liveStatus" class="sub"></span></div>')+(i<0?'':'<button id=sound></button>');if(i>=0){speaker();bindContact()}if(i<0)$("#homeLogo").onclick=menu;box.className=i<0?'scroll':'scroll chat';if(i<0){search(false);box.scrollTop=offsets[tab];return}
-$('#back').onclick=window.volnaBack;state[i].n=0;save();bar.innerHTML='';messages();if(kind(i)===2&&state[i].owner!==me.id){bottom.innerHTML='<div class="note">Канал · Только чтение</div>';return}bottom.innerHTML='<form><footer><button type="button" id="stickers" aria-label="Стикеры" aria-controls="tray" aria-expanded="false"></button><input maxlength="1600" autocomplete="off" placeholder="Сообщение" enterkeyhint="send"><button id="send" aria-label="Отправить. Удерживайте для выбора формата" aria-expanded="false"><svg width="30" height="30" viewBox="0 0 30 30" aria-hidden="true" fill="currentColor"><circle cx="19.5" cy="9" r="4.6"/><circle cx="12.5" cy="16.5" r="3.5"/><circle cx="8" cy="23.5" r="2.4"/></svg></button></footer></form><div id="tray" role="group" aria-label="Стикеры «Пузырёк»" hidden></div>';picker(i);pearlTools(i);const sendBtn=$('#send'),field=$('footer input');bindVoice(sendBtn,field);$('form').onsubmit=e=>{e.preventDefault();if(sheet.open||recorderUI)return;audio();let a=field,v=a.value.trim();a.focus();if(!v)return;a.value='';sendBtn.classList.add('emptySend');launch(sendBtn);add(i,v,1);}}
+$('#back').onclick=window.volnaBack;state[i].n=0;save();bar.innerHTML='';messages();if(kind(i)===2&&state[i].owner!==me.id){bottom.innerHTML='<div class="note">Канал · Только чтение</div>';return}bottom.innerHTML='<form><footer><button type="button" id="stickers" aria-label="Стикеры" aria-controls="tray" aria-expanded="false"></button><input maxlength="1600" autocomplete="off" placeholder="Сообщение" enterkeyhint="send"><button id="send" aria-label="Отправить. Удерживайте для выбора формата" aria-expanded="false"><svg width="30" height="30" viewBox="0 0 30 30" aria-hidden="true" fill="currentColor"><circle cx="19.5" cy="9" r="4.6"/><circle cx="12.5" cy="16.5" r="3.5"/><circle cx="8" cy="23.5" r="2.4"/></svg></button></footer></form><div id="tray" role="group" aria-label="Стикеры «Пузырёк»" hidden></div>';picker(i);pearlTools(i);const sendBtn=$('#send'),field=$('footer input');bindDraft(field,state[i].id);bindVoice(sendBtn,field);$('form').onsubmit=e=>{e.preventDefault();if(sheet.open||recorderUI)return;audio();let a=field,v=a.value.trim();a.focus();if(!v)return;a.value='';a.dispatchEvent(new Event('input'));sendBtn.classList.add('emptySend');launch(sendBtn);add(i,v,1);}}
 function launch(btn){
  if(matchMedia('(prefers-reduced-motion:reduce)').matches)return;
  btn.classList.remove('launch');void btn.offsetWidth;btn.classList.add('launch');
@@ -439,7 +509,9 @@ for(let n=0;n<36;n++){
  $('.currents').append(b)
 }
 const water=$('.water'), art=water.querySelector('svg');
-function dock(){checkJump();
+function dock(){
+ if(active>=0&&followNewest&&chatHeight!==box.clientHeight)box.scrollTop=box.scrollHeight
+ checkJump();
  if(active>=0)water.style.setProperty('--dock',bottom.getBoundingClientRect().height+'px')
 }
 new ResizeObserver(dock).observe(bottom);
@@ -448,14 +520,18 @@ let drag=null,motion=null,blockedTap=0,under=null,underScroll=0,returning=false
 const travel='cubic-bezier(.2,0,0,1)'
 function saveList(){
  under=rootView.cloneNode(true)
+ const bounds=rootView.getBoundingClientRect()
  under.inert=true
  under.setAttribute('aria-hidden','true')
  underScroll=box.scrollTop
  under.querySelectorAll('dialog,canvas').forEach(el=>el.remove())
- under.style.cssText='position:fixed;z-index:0;pointer-events:none;top:0;left:50%;margin:0;transform:translateX(-50%);width:'+rootView.clientWidth+'px;height:'+rootView.clientHeight+'px;overflow:hidden'
+ under.style.cssText='position:fixed;z-index:0;pointer-events:none;top:0;left:'+bounds.left+'px;margin:0;width:'+bounds.width+'px;height:'+bounds.height+'px;overflow:hidden'
 }
 function revealList(){
  if(!under||under.isConnected)return
+ updateUnreadTabs(under)
+ const row=Array.from(under.querySelectorAll('.row[data-chat]')).find(r=>r.dataset.chat===state[active]?.id)
+ if(row){row.querySelector('.badge')?.remove();showPreview(row)}
  document.body.append(under)
  under.querySelector('.scroll').scrollTop=underScroll
 }
@@ -471,9 +547,11 @@ function startMotion(from,to,ms,done){
  motion?.cancel()
  if(reduced.matches||!rootView.animate){clearMotion();done?.();return}
  motion=rootView.animate([{transform:'translate3d('+from+'px,0,0)'},{transform:'translate3d('+to+'px,0,0)'}],{duration:ms,easing:travel,fill:'forwards'})
- motion.onfinish=()=>{clearMotion();done?.()}
+ // Keep the last swipe frame until hashchange replaces the chat with the list.
+ motion.onfinish=done??clearMotion
 }
 function changeScreen(){
+ if(active>=0)state[active].n=state[active].m.filter(m=>m[11]&&!m[5]&&!m[1]).length
  cancelPress()
  renderedText.clear()
  if(replyDraft)clearReply()
@@ -481,9 +559,11 @@ function changeScreen(){
  resetSlide()
  if(active<0&&!$('#q'))offsets[tab]=box.scrollTop
  const opening=active<0&&/^#chat/.test(location.hash)
+ if(drag?.reply)finishReplySwipe(drag,false)
  clearMotion();returning=false;drag=null
  if(opening&&!reduced.matches)saveList()
  render();dock()
+ rootView.style.removeProperty('visibility')
  if(active<0){under=null;return}
  if(!opening||reduced.matches)return
  diveChat(false)
@@ -496,20 +576,19 @@ function diveChat(reverse){
  shade.className='diveShade'
  shade.style.cssText='position:absolute;inset:0;background:#001424;z-index:100;pointer-events:none'
  under.append(shade)
- appearing.push(under.animate([
-  {transform:'translateX(-50%) scale(1)'},
-  {transform:'translateX(-50%) scale(1.16)'}
- ],timing),shade.animate([{opacity:0},{opacity:.42}],timing))
+ appearing.push(shade.animate([{opacity:0},{opacity:.42}],timing))
  motion=rootView.animate([{opacity:0,transform:'scale(.91)'},{opacity:1,transform:'scale(1)'}],timing)
  motion.onfinish=reverse?returnToList:clearMotion
 }
 function returnToList(){
+ if(under?.isConnected)rootView.style.visibility='hidden'
  if(/^#chat/.test(location.hash))history.back()
  else changeScreen()
 }
 function leaveChat(dx=0){
  if(returning)return
  returning=true
+ if(!dx&&!under){returnToList();return}
  if(!dx&&under&&!reduced.matches){
   if(motion&&appearing.length){
    // A quick Back should retrace only the part already played.
@@ -521,33 +600,70 @@ function leaveChat(dx=0){
  revealList()
  startMotion(dx,rootView.clientWidth,Math.max(120,235*(1-dx/rootView.clientWidth)),returnToList)
 }
+const replyThreshold=54
+function moveReplySwipe(d,dx){
+ d.dx=Math.max(0,-dx)
+ const shift=Math.min(76,d.dx)
+ if(!reduced.matches)d.message.style.translate=-shift+'px 0'
+ d.indicator.style.opacity=Math.min(1,d.dx/replyThreshold)
+ d.indicator.classList.toggle('ready',d.dx>=replyThreshold)
+}
+function finishReplySwipe(d,commit){
+ d.indicator.remove()
+ const el=d.message
+ if(!reduced.matches&&el.isConnected){
+  const translate=el.style.translate
+  el.style.removeProperty('translate')
+  el.animate([{translate},{translate:'0px 0px'}],{duration:155,easing:'ease-out'})
+ }else el.style.removeProperty('translate')
+ if(!commit||d.dx<replyThreshold||active!==d.chat||sheet.open||recorderUI)return
+ const m=state[active].m.find(item=>item[8]===el.dataset.message)
+ if(m&&!m[5]&&$('footer input'))chooseReply(active,m)
+}
 rootView.addEventListener('touchstart',e=>{
  if(e.touches.length!==1){cancelDrag();return}
  if(active<0||sheet.open||returning||e.target.closest('input,textarea,footer,dialog,#tray,button:not(.msg),.clipRecorder,.clipMsg input'))return
  const t=e.touches[0]
- drag={x:t.clientX,y:t.clientY,at:performance.now(),dx:0,locked:false}
+ const message=e.target.closest('.msg[data-message]:not(.recalled)')
+ drag={x:t.clientX,y:t.clientY,at:performance.now(),dx:0,locked:false,message,chat:active}
 },{passive:true})
 rootView.addEventListener('touchmove',e=>{
  if(!drag||e.touches.length!==1)return
  const dx=e.touches[0].clientX-drag.x,dy=Math.abs(e.touches[0].clientY-drag.y)
  if(!drag.locked){
   if(Math.max(Math.abs(dx),dy)<10)return
-  if(dx<dy*1.35||sheet.open){drag=null;return}
-  clearMotion();revealList();drag.locked=true
+  if(Math.abs(dx)<dy*1.35||sheet.open||recorderUI){drag=null;return}
+  if(dx<0){
+   if(!drag.message?.isConnected||!$('footer input')){drag=null;return}
+   drag.reply=true
+   const r=drag.message.getBoundingClientRect()
+   const mark=drag.indicator=document.createElement('div')
+   mark.className='swipeReply'
+   mark.setAttribute('aria-hidden','true')
+   mark.innerHTML=icon('M10 5L3 11l7 6v-4c5 0 8 1 11 6 0-8-4-11-11-11Z')
+   mark.style.left=(r.right-40)+'px'
+   mark.style.top=(Math.min(innerHeight-38,Math.max(4,r.top+r.height/2-16)))+'px'
+   document.body.append(mark)
+  }else{clearMotion();revealList()}
+  cancelPress();drag.locked=true
  }
  if(e.cancelable)e.preventDefault()
+ if(drag.reply)return moveReplySwipe(drag,dx)
  drag.dx=Math.max(0,Math.min(dx,rootView.clientWidth))
  if(!reduced.matches)rootView.style.transform='translate3d('+drag.dx+'px,0,0)'
 },{passive:false})
 function cancelDrag(){
  const d=drag;drag=null
+ if(d?.reply)return finishReplySwipe(d,false)
  if(d?.locked)startMotion(d.dx,0,160)
 }
 rootView.addEventListener('touchcancel',cancelDrag)
 rootView.addEventListener('touchend',e=>{
  if(!drag?.locked){drag=null;return}
  if(e.cancelable)e.preventDefault()
- const d=drag;drag=null;blockedTap=performance.now()+350
+ const d=drag;drag=null
+ if(d.reply)return finishReplySwipe(d,true)
+ blockedTap=performance.now()+350
  if(d.dx>rootView.clientWidth*.29||(d.dx>=54&&d.dx/(performance.now()-d.at)>.55))leaveChat(d.dx)
  else startMotion(d.dx,0,175)
 },{passive:false})
@@ -561,7 +677,10 @@ let socket,live=false,retry=0,timer,deadline,heartbeat,typingTime=0
 let online=new Set(),typing=new Map(),posts=new Map(),needAck=false,acking=false,ackAgain=false
 function showPreview(row){
  const el=row.querySelector('.sub'),busy=live&&typing.get(row.dataset.chat)>Date.now()
- el.textContent=busy?'Печатает…':el.dataset.preview
+ const draft=busy?'':readDraft(row.dataset.chat)
+ el.classList.toggle('hasDraft',!!draft)
+ const preview=busy?'Печатает…':draft?draft.trim().replace(/\s+/g,' ').slice(0,140):el.dataset.preview
+ el.textContent=preview
  el.classList.toggle('busy',busy)
 }
 function status(){
@@ -660,7 +779,15 @@ window.addEventListener('pagehide',()=>{clearTimeout(timer);const s=socket;socke
 document.addEventListener('visibilitychange',reset)
 connect()
 setInterval(()=>{if(!live&&!document.hidden&&!pending)sync()},6000)
-new ResizeObserver(()=>{if(active>=0)box.scrollTop=box.scrollHeight}).observe(box)
+box.addEventListener('scroll',()=>{
+ if(active>=0&&chatHeight===box.clientHeight)followNewest=box.scrollHeight-box.scrollTop-chatHeight<8
+},{passive:true})
+new ResizeObserver(()=>{
+ if(active<0)return
+ chatHeight=box.clientHeight
+ if(followNewest)box.scrollTop=box.scrollHeight
+ checkJump();ackSoon()
+}).observe(box)
 ;(()=>{
 const canvas=document.createElement('canvas'),c=canvas.getContext('2d'),{sin,cos,pow,PI}=Math,tau=2*PI;
 canvas.setAttribute('aria-hidden','true');
@@ -957,6 +1084,13 @@ function setupRecord(mode,form){
  bar.innerHTML='<button class="trashClip" aria-label="Отменить запись">'+binShape+'</button><div class="recPill">'+(video?'<button class="flipCam" aria-label="Сменить камеру">'+flipShape+'</button>':'')+'<span class="recTime">0:00</span>'+(video?'':'<span class="voiceMeter">'+fishBars+'<b></b></span>')+'<button class="recToggle" aria-label="Начать запись"></button></div><button class="postClip" aria-label="Отправить запись" disabled>'+clipIcon(mode,true)+'</button>'
  wrap.className='clipRecorder '+kind
  wrap.innerHTML='<div class="clipNote" role="status"></div>'+(video?'<div class="roundPreview"><video autoplay muted playsinline></video></div>':'')
+ const controls=document.createElement('div'),textMode=document.createElement('button')
+ controls.className='recordOptions'
+ textMode.type='button';textMode.className='returnToText'
+ textMode.innerHTML=icon('M2 5H22V19H2ZM5 9H6M9 9H10M13 9H14M17 9H18M5 12H6M9 12H10M13 12H14M17 12H18M8 15H16')+'Текст'
+ textMode.setAttribute('aria-label','Вернуться к сообщениям')
+ controls.append(textMode,wrap.firstChild)
+ wrap.prepend(controls)
  wrap.append(bar);form.hidden=true;bottom.append(wrap)
  const sel=q=>wrap.querySelector(q),toggle=sel('.recToggle'),send=sel('.postClip'),cancel=sel('.trashClip'),note=sel('.clipNote'),preview=sel('video'),flip=sel('.flipCam')
  const dots=wrap.querySelectorAll('.meterBar')
@@ -974,6 +1108,19 @@ function setupRecord(mode,form){
   release();wrap.remove();form.hidden=false;recorderUI=null;dock()
  }
  recorderUI={exit,hide:()=>{if(phase==='recording')pause();if(phase==='paused'||phase==='switching')finish(false)}}
+ function typeMessage(){
+  if(done||phase==='upload')return
+  exit()
+  form.querySelector('textarea,input:not([type=hidden]):not([type=file])')?.focus({preventScroll:true})
+ }
+ textMode.onclick=()=>{
+  if(phase==='ready'||phase==='waiting')return typeMessage()
+  if(phase==='recording')pause()
+  if(phase==='review')sel('audio,video')?.pause()
+  panel('Удалить запись?','<button class="discardForText">Удалить и перейти к тексту</button><button class="keepRecording">Оставить запись</button>')
+  sheet.querySelector('.discardForText').onclick=()=>{sheet.close();typeMessage()}
+  sheet.querySelector('.keepRecording').onclick=()=>sheet.close()
+ }
  cancel.onclick=()=>{if(phase!=='upload')exit()}
  function display(){
   const running=phase==='recording',paused=phase==='paused'
@@ -986,6 +1133,7 @@ function setupRecord(mode,form){
   send.innerHTML=clipIcon(mode,send.disabled)
   if(flip)flip.disabled=!(running||paused||phase==='ready')
   cancel.disabled=phase==='upload'
+  textMode.disabled=['upload','finishing','switching'].includes(phase)
   if(!paused)note.textContent=({ready:'Нажмите красную кнопку для записи · до '+clipClock(limit/1000),waiting:'Подключение…',paused:'Пауза',upload:'Отправляем…',review:'Запись готова · проверьте перед отправкой',switching:'Смена камеры…'})[phase]||''
  }
  display()
@@ -1146,6 +1294,7 @@ function stopMedia(){
  playNodes.clear();nowPlaying=null
 }
 function mediaRow(m,i){
+ if((m[12]==="movie"||m[12]==="file")&&typeof attachmentRow==="function")return attachmentRow(m,i)
  const id=m[8],video=m[12]==='video',duration=m[13]/1000
  if(playNodes.has(id))return playNodes.get(id)
  const row=document.createElement('div')
@@ -1280,7 +1429,7 @@ function mountDrawer(){
  const total=$('#registeredTotal')
  if(total)tech.append(total.parentElement)
  tech.append($('#networkInfo'))
- tech.insertAdjacentHTML('beforeend','<div>Волна · 0.13</div><small>Приложение создано с помощью ИИ</small>')
+ tech.insertAdjacentHTML('beforeend','<div>Волна · веб-версия</div>')
  sheet.append(tech)
  const paths={editProfile:'M4 20l5-1L20 8l-4-4L5 15zM13 7l4 4',invite:'M16 20v-1a6 6 0 0 0-12 0v1M14 7a4 4 0 1 1-8 0 4 4 0 1 1 8 0M19 8v6M16 11h6',tone:'M6 10a6 6 0 0 1 12 0c0 4 2 6 2 7H4c0-1 2-3 2-7M10 20q2 2 4 0',out:'M11 4H4v16h7M10 12h11m-5-5 5 5-5 5'}
  queueMicrotask(()=>{
@@ -1299,7 +1448,7 @@ window.addEventListener('resize',()=>{if(sheet.open&&sheet.classList.contains('p
 
 
 
-document.head.appendChild(document.createElement("style")).textContent="main .tools button.logo{min-height:48px;display:flex;align-items:center;gap:8px}\r\nmain .tools button.logo svg{width:26px;height:26px;margin:0;color:#49e0db;fill:currentColor;stroke:none}\r\nmain:not(.open) .scroll{transition:margin-left .28s ease}\r\nmain:has(#sheet.profileDrawer[open]) .scroll{margin-left:var(--drawerWidth);overflow-x:hidden}\r\nmain:has(#sheet.profileDrawer[open]) .row{padding-inline:10px;gap:9px;min-width:0}\r\nmain:has(#sheet.profileDrawer[open]) .row .right{display:none}\r\nmain:has(#sheet.profileDrawer[open]) .row .mid{min-width:0;overflow:hidden}\r\n#sheet.profileDrawer[open]{box-sizing:border-box;position:fixed;inset:var(--drawerTop) auto 0 var(--drawerLeft);margin:0;width:var(--drawerWidth);max-width:none;height:calc(100dvh - var(--drawerTop));max-height:none;display:flex;flex-direction:column;padding:0 12px max(16px,env(safe-area-inset-bottom));background:linear-gradient(165deg,#123441,#0b202e 40%,#091925);color:#effcff;overflow:auto;border:none;border-right:1px solid #68f2e52b;border-radius:0 20px 0 0;box-shadow:8px 8px 26px #00111e55;animation:drawIn .26s cubic-bezier(.2,.8,.2,1)}\r\n#sheet.profileDrawer::backdrop{background:#010e183d}\r\n#sheet.profileDrawer>*{flex-shrink:0}\r\n#sheet.profileDrawer .sheetTop{height:34px;margin:0;position:relative;display:flex;align-items:center}\r\n#sheet.profileDrawer .sheetTop b{position:absolute;left:50%;transform:translateX(-50%);font:600 14px system-ui;color:#91f5ea}\r\n#sheet.profileDrawer button{margin:0;display:flex;align-items:center;justify-content:flex-start;gap:11px;width:100%;min-height:50px;border:none;border-radius:14px;background:none;color:#edfaff;font:500 14px/1.35 system-ui;text-align:left;padding:9px 7px}\r\n#sheet.profileDrawer button svg{width:21px;height:21px;flex:none;stroke:#77e6db;fill:none;stroke-linecap:round;stroke-linejoin:round;stroke-width:1.75}\r\n#sheet.profileDrawer .sheetTop button{position:absolute;right:-8px;top:0;width:48px;height:48px;justify-content:center;padding:0 0 12px}\r\n#sheet.profileDrawer #identity{display:flex;flex-direction:column;align-items:center;text-align:center;margin:15px 0 12px;padding:8px 0 19px;border-bottom:1px solid #9deee521;gap:9px;background:none;animation:drawIn .38s ease}\r\n#sheet.profileDrawer #identity>div{max-width:100%}\r\n#sheet.profileDrawer #profileFace .pic{width:76px;height:76px;font-size:30px}\r\n#sheet.profileDrawer #identity p{margin:0;line-height:1.4}\r\n#sheet.profileDrawer #account{color:white;font-size:19px;font-weight:650}\r\n#sheet.profileDrawer #profileTag{color:#7eeadd;font-size:14px}\r\n#sheet.profileDrawer #role{font-size:12px;color:#a6bbc9}\r\n#sheet.profileDrawer #out,#sheet.profileDrawer #out svg{color:#ffb6ae;stroke:currentColor}\r\n#sheet.profileDrawer button:is(:hover,:active,:focus-visible){background:#54dbd617}\r\n#sheet.profileDrawer .drawerTech{margin-top:auto;padding-top:24px;color:#acc4ce;font:12px/1.6 system-ui;text-align:center}\r\n#sheet.profileDrawer #networkInfo{font:inherit;color:inherit;margin:0}\r\n#sheet.profileDrawer .drawerTech small{display:block;font:11px/1.4 system-ui;margin-top:12px;color:#91aab8}\r\n#sheet.profileDrawer .drawerTech div[role=status]{font-size:12px!important;padding:10px!important;overflow-wrap:anywhere}\r\n@keyframes drawIn{from{transform:translateX(-100%);opacity:.2}}\r\n@media(prefers-reduced-motion:reduce){#sheet.profileDrawer[open],#sheet.profileDrawer #identity,main:not(.open) .scroll{animation:none;transition:none}}\r\nmain #sheet.profileDrawer[open]{max-height:none!important;height:calc(100dvh - var(--drawerTop))!important;padding:0 12px max(16px,env(safe-area-inset-bottom))!important;border-radius:0 18px 0 0!important;box-sizing:border-box!important;margin:0!important}\r\nmain #sheet.profileDrawer .sheetTop{height:34px!important;min-height:34px!important;margin:0!important;padding:0!important}\r\nmain #sheet.profileDrawer .drawerTech small{letter-spacing:normal!important;text-transform:none!important}\r\nmain #sheet.profileDrawer #editProfile{font:500 14px/1.35 system-ui!important;border-radius:14px!important}\r\nmain #sheet.profileDrawer .sheetTop button:focus:not(:focus-visible){outline:none}\r\nmain:has(#sheet.profileDrawer[open]) .tabs{visibility:hidden}\r\nmain #sheet.profileDrawer .sheetTop{height:46px!important;min-height:46px!important}\r\nmain #sheet.profileDrawer .sheetTop button{padding:0;min-height:48px}\r\nmain #sheet.profileDrawer #identity{margin-top:8px}\r\nmain #sheet.profileDrawer .sheetTop button:focus-visible{outline:2px solid #65dfda;outline-offset:-5px}\r\nmain #sheet.profileDrawer:focus{outline:none}\r\nmain #sheet.profileDrawer,main #sheet.profileDrawer *{letter-spacing:normal!important;word-spacing:normal!important}\r\nmain #sheet.profileDrawer .drawerTech div[role=status]{margin-inline:-9px!important;padding-inline:9px!important}\r\nmain #sheet.profileDrawer #editProfile{font-size:14px!important}\r\nmain #sheet.profileDrawer #identity,main #sheet.profileDrawer #identity p,main #sheet.profileDrawer .drawerTech,main #sheet.profileDrawer .drawerTech :is(small,p,div){text-align:center!important}\nmain #sheet.profileDrawer #identity{align-items:center!important}\nmain #sheet.profileDrawer>button{display:flex!important;flex-direction:row;justify-content:flex-start!important;text-align:left!important;padding-inline:9px!important;gap:10px}\nmain #sheet.profileDrawer>button span{text-align:left}\nmain #sheet.profileDrawer .drawerTech{padding-inline:9px}\nmain .pic.face:has(>img){isolation:isolate;box-shadow:inset 0 0 0 1px #98fff0bb,inset 0 0 7px #3de5de99,0 1px 5px #03172280}\nmain .pic.face>img{inset:5%;width:90%;height:90%;object-fit:cover;border-radius:50%;z-index:0}\nmain .pic.face:has(>img)::after{content:\"\";position:absolute;inset:0;border-radius:50%;z-index:1;pointer-events:none;background:radial-gradient(circle at 50% 46%,transparent 49%,#05273b33 61%,#67f6ed55 68%,#ccfffd80 71%),linear-gradient(145deg,#dcffff38,transparent 42%);box-shadow:inset 0 -2px 4px #71f6ff77}\nmain .pic.face:has(>img)::before{content:\"\";display:block!important;position:absolute;top:10%;left:16%;width:26%;height:10%;background:linear-gradient(90deg,#ffffff88,#eeffffed);border-radius:100%;transform:rotate(-35deg);z-index:2;pointer-events:none}\nmain .pic.face .presenceDot{z-index:3}\r\n.profileSaved{color:#8ceee1;text-align:center;padding:8px 0;font:13px system-ui}\r\n";
+document.head.appendChild(document.createElement("style")).textContent="main .tools button.logo{min-height:48px;display:flex;align-items:center;gap:8px}\r\nmain .tools button.logo svg{width:26px;height:26px;margin:0;color:#49e0db;fill:currentColor;stroke:none}\r\n#sheet.profileDrawer[open]{box-sizing:border-box;position:fixed;inset:var(--drawerTop) auto 0 var(--drawerLeft);margin:0;width:var(--drawerWidth);max-width:none;height:calc(100dvh - var(--drawerTop));max-height:none;display:flex;flex-direction:column;padding:0 12px max(16px,env(safe-area-inset-bottom));background:linear-gradient(165deg,#123441,#0b202e 40%,#091925);color:#effcff;overflow:auto;border:none;border-right:1px solid #68f2e52b;border-radius:0 20px 0 0;box-shadow:8px 8px 26px #00111e55;animation:drawIn .26s cubic-bezier(.2,.8,.2,1)}\r\n#sheet.profileDrawer::backdrop{background:#010e183d}\r\n#sheet.profileDrawer>*{flex-shrink:0}\r\n#sheet.profileDrawer .sheetTop{height:34px;margin:0;position:relative;display:flex;align-items:center}\r\n#sheet.profileDrawer .sheetTop b{position:absolute;left:50%;transform:translateX(-50%);font:600 14px system-ui;color:#91f5ea}\r\n#sheet.profileDrawer button{margin:0;display:flex;align-items:center;justify-content:flex-start;gap:11px;width:100%;min-height:50px;border:none;border-radius:14px;background:none;color:#edfaff;font:500 14px/1.35 system-ui;text-align:left;padding:9px 7px}\r\n#sheet.profileDrawer button svg{width:21px;height:21px;flex:none;stroke:#77e6db;fill:none;stroke-linecap:round;stroke-linejoin:round;stroke-width:1.75}\r\n#sheet.profileDrawer .sheetTop button{position:absolute;right:-8px;top:0;width:48px;height:48px;justify-content:center;padding:0 0 12px}\r\n#sheet.profileDrawer #identity{display:flex;flex-direction:column;align-items:center;text-align:center;margin:15px 0 12px;padding:8px 0 19px;border-bottom:1px solid #9deee521;gap:9px;background:none;animation:drawIn .38s ease}\r\n#sheet.profileDrawer #identity>div{max-width:100%}\r\n#sheet.profileDrawer #profileFace .pic{width:76px;height:76px;font-size:30px}\r\n#sheet.profileDrawer #identity p{margin:0;line-height:1.4}\r\n#sheet.profileDrawer #account{color:white;font-size:19px;font-weight:650}\r\n#sheet.profileDrawer #profileTag{color:#7eeadd;font-size:14px}\r\n#sheet.profileDrawer #role{font-size:12px;color:#a6bbc9}\r\n#sheet.profileDrawer #out,#sheet.profileDrawer #out svg{color:#ffb6ae;stroke:currentColor}\r\n#sheet.profileDrawer button:is(:hover,:active,:focus-visible){background:#54dbd617}\r\n#sheet.profileDrawer .drawerTech{margin-top:auto;padding-top:24px;color:#acc4ce;font:12px/1.6 system-ui;text-align:center}\r\n#sheet.profileDrawer #networkInfo{font:inherit;color:inherit;margin:0}\r\n#sheet.profileDrawer .drawerTech small{display:block;font:11px/1.4 system-ui;margin-top:12px;color:#91aab8}\r\n#sheet.profileDrawer .drawerTech div[role=status]{font-size:12px!important;padding:10px!important;overflow-wrap:anywhere}\r\n@keyframes drawIn{from{transform:translateX(-100%);opacity:.2}}\r\n@media(prefers-reduced-motion:reduce){#sheet.profileDrawer[open],#sheet.profileDrawer #identity,main:not(.open) .scroll{animation:none;transition:none}}\r\nmain #sheet.profileDrawer[open]{max-height:none!important;height:calc(100dvh - var(--drawerTop))!important;padding:0 12px max(16px,env(safe-area-inset-bottom))!important;border-radius:0 18px 0 0!important;box-sizing:border-box!important;margin:0!important}\r\nmain #sheet.profileDrawer .sheetTop{height:34px!important;min-height:34px!important;margin:0!important;padding:0!important}\r\nmain #sheet.profileDrawer .drawerTech small{letter-spacing:normal!important;text-transform:none!important}\r\nmain #sheet.profileDrawer #editProfile{font:500 14px/1.35 system-ui!important;border-radius:14px!important}\r\nmain #sheet.profileDrawer .sheetTop button:focus:not(:focus-visible){outline:none}\r\n\r\nmain #sheet.profileDrawer .sheetTop{height:46px!important;min-height:46px!important}\r\nmain #sheet.profileDrawer .sheetTop button{padding:0;min-height:48px}\r\nmain #sheet.profileDrawer #identity{margin-top:8px}\r\nmain #sheet.profileDrawer .sheetTop button:focus-visible{outline:2px solid #65dfda;outline-offset:-5px}\r\nmain #sheet.profileDrawer:focus{outline:none}\r\nmain #sheet.profileDrawer,main #sheet.profileDrawer *{letter-spacing:normal!important;word-spacing:normal!important}\r\nmain #sheet.profileDrawer .drawerTech div[role=status]{margin-inline:-9px!important;padding-inline:9px!important}\r\nmain #sheet.profileDrawer #editProfile{font-size:14px!important}\r\nmain #sheet.profileDrawer #identity,main #sheet.profileDrawer #identity p,main #sheet.profileDrawer .drawerTech,main #sheet.profileDrawer .drawerTech :is(small,p,div){text-align:center!important}\nmain #sheet.profileDrawer #identity{align-items:center!important}\nmain #sheet.profileDrawer>button{display:flex!important;flex-direction:row;justify-content:flex-start!important;text-align:left!important;padding-inline:9px!important;gap:10px}\nmain #sheet.profileDrawer>button span{text-align:left}\nmain #sheet.profileDrawer .drawerTech{padding-inline:9px}\nmain .pic.face:has(>img){isolation:isolate;box-shadow:inset 0 0 0 1px #98fff0bb,inset 0 0 7px #3de5de99,0 1px 5px #03172280}\nmain .pic.face>img{inset:5%;width:90%;height:90%;object-fit:cover;border-radius:50%;z-index:0}\nmain .pic.face:has(>img)::after{content:\"\";position:absolute;inset:0;border-radius:50%;z-index:1;pointer-events:none;background:radial-gradient(circle at 50% 46%,transparent 49%,#05273b33 61%,#67f6ed55 68%,#ccfffd80 71%),linear-gradient(145deg,#dcffff38,transparent 42%);box-shadow:inset 0 -2px 4px #71f6ff77}\nmain .pic.face:has(>img)::before{content:\"\";display:block!important;position:absolute;top:10%;left:16%;width:26%;height:10%;background:linear-gradient(90deg,#ffffff88,#eeffffed);border-radius:100%;transform:rotate(-35deg);z-index:2;pointer-events:none}\nmain .pic.face .presenceDot{z-index:3}\r\n.profileSaved{color:#8ceee1;text-align:center;padding:8px 0;font:13px system-ui}\r\n";
 
 const pearls=['😂','😎','🤤','😵‍💫','😭','🤩','🤒','😬','🙄','🤐','😈','🥳']
 const pearlNames=['До слёз','Круто','Слюнки','Голова кругом','Плачу','Восторг','Болею','Неловко','Закатываю глаза','Молчу','Хитрость','Праздник']

@@ -9,17 +9,31 @@ import java.security.Signature;
 import java.security.spec.X509EncodedKeySpec;
 import java.util.Base64;
 import java.util.UUID;
+import java.util.concurrent.*;
 import javax.net.ssl.HttpsURLConnection;
 
 final class RouteProbe {
     static boolean useCloudflare(boolean previousSession, java.util.function.BooleanSupplier tailscale,
                                  java.util.function.BooleanSupplier verifiedCloudflare) {
-        // Keep a reachable signed-in origin during the upgrade from 0.17/0.18.
-        if(previousSession && tailscale.getAsBoolean())return false;
-        return verifiedCloudflare.getAsBoolean();
-    }
-    static boolean shouldTryOther(boolean failedPage,boolean reachable,int misses){
-        return failedPage || (!reachable && misses>=1);
+        ExecutorService pool=Executors.newFixedThreadPool(2);
+        CompletionService<Boolean> ready=new ExecutorCompletionService<>(pool);
+        try {
+            ready.submit(()->tailscale.getAsBoolean()?Boolean.FALSE:null);
+            ready.submit(()->verifiedCloudflare.getAsBoolean()?Boolean.TRUE:null);
+            Future<Boolean> first=ready.poll(6500,TimeUnit.MILLISECONDS);
+            if(first==null)return false;
+            Boolean winner=first.get();
+            if(winner!=null && winner!=previousSession)return winner;
+            // Give the preferred signed-in host a short grace period.
+            Future<Boolean> second=ready.poll(winner==null?3500:450,TimeUnit.MILLISECONDS);
+            Boolean alt=second==null?null:second.get();
+            return Boolean.TRUE.equals(alt!=null?alt:winner);
+        }catch(InterruptedException interrupted){
+            Thread.currentThread().interrupt();
+            return false;
+        }catch(ExecutionException failed){
+            return false;
+        }finally{pool.shutdownNow();}
     }
     static boolean available(String origin, String spki) {
         HttpsURLConnection connection = null;
@@ -29,8 +43,8 @@ final class RouteProbe {
             connection = (HttpsURLConnection) url.openConnection();
             connection.setInstanceFollowRedirects(false);
             connection.setUseCaches(false);
-            connection.setConnectTimeout(5000);
-            connection.setReadTimeout(5000);
+            connection.setConnectTimeout(3200);
+            connection.setReadTimeout(3200);
             if (connection.getResponseCode() != 200) return false;
             ByteArrayOutputStream bytes = new ByteArrayOutputStream();
             try (InputStream input = connection.getInputStream()) {

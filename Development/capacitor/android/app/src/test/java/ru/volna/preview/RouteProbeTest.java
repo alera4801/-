@@ -11,11 +11,12 @@ public class RouteProbeTest {
         assertTrue(RouteProbe.useCloudflare(true,()->false,()->true));
         assertFalse(RouteProbe.useCloudflare(true,()->false,()->false));
     }
-    @Test public void routeRetryPolicy(){
-        assertFalse(RouteProbe.shouldTryOther(false,true,0));
-        assertFalse(RouteProbe.shouldTryOther(false,false,0));
-        assertTrue(RouteProbe.shouldTryOther(false,false,1));
-        assertFalse(RouteProbe.shouldTryOther(false,true,1));
-        assertTrue(RouteProbe.shouldTryOther(true,true,0));
+    @Test(timeout=2000) public void blockedPrimaryDoesNotDelayBackup(){
+        assertTrue(RouteProbe.useCloudflare(true,RouteProbeTest::hang,()->true));
+        assertFalse(RouteProbe.useCloudflare(false,()->true,RouteProbeTest::hang));
+    }
+    private static boolean hang(){
+        try{Thread.sleep(9000);}catch(InterruptedException ignored){}
+        return false;
     }
 }

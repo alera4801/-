@@ -3,8 +3,6 @@ package ru.volna.preview;
 import android.app.Activity;
 import android.content.Intent;
 import android.os.Bundle;
-import android.view.Gravity;
-import android.widget.TextView;
 import android.webkit.CookieManager;
 import java.io.InputStream;
 import java.util.Scanner;
@@ -22,13 +20,8 @@ public final class RouteActivity extends Activity {
 
     @Override protected void onCreate(Bundle state) {
         super.onCreate(state);
-        TextView status = new TextView(this);
-        status.setGravity(Gravity.CENTER);
-        status.setBackgroundColor(0xff0b151f);
-        status.setTextColor(0xff60efda);
-        status.setText("Волна");
-        status.setTextSize(26);
-        setContentView(status);
+        setTheme(R.style.AppTheme_NoActionBar);
+        setContentView(new WaveSplash(this));
         new Thread(() -> {
             boolean verified = false;
             try (InputStream in = getAssets().open("public/routes.json");

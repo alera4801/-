@@ -10,6 +10,19 @@ async function test(){
     async function open(name,peer){
       const page=await browser.newPage({viewport:name==='Маяк'?{width:390,height:844}:{width:320,height:640},hasTouch:true,isMobile:true})
       page.setDefaultTimeout(6000)
+      if(process.env.TEST_DOUBLE&&name==='Коралл'){
+        const shared=new Map()
+        await page.exposeFunction('quickStorage',({id,data})=>{
+          if(data){shared.set(id,data);return null}
+          return shared.get(id)||''
+        })
+        await page.addInitScript(()=>{
+          window.VolnaQuick={async postMessage(msg){
+            const data=await window.quickStorage(JSON.parse(msg))
+            if(data!==null)this.onmessage({data})
+          }}
+        })
+      }
       if(mobile)await page.context().grantPermissions(['local-network-access'],{origin:'http://127.0.0.1:8787'})
       if(mobile)await page.route(/^http:\/\/127\.0\.0\.1:8787\/(rooms\.(js|html)|style\.css|emoji\.json)$/,r=>r.fulfill({path:require('node:path').join(mobile,new URL(r.request().url()).pathname.slice(1))}))
       page.on('pageerror',e=>errors.push(e.name))
@@ -17,11 +30,170 @@ async function test(){
       await page.goto('http://127.0.0.1:8787/')
       await page.getByRole('button',{name}).click()
       await page.waitForURL('**/rooms.html')
-      await page.locator('.row[data-chat]').filter({hasText:peer}).first().click()
+      const peerRow=page.locator('.row[data-chat]').filter({hasText:peer}).first()
+      if(mobile){
+        await peerRow.waitFor()
+        await page.waitForFunction(()=>!document.querySelector('#tide'))
+        assert.deepEqual(await page.evaluate(()=>{
+          const sample=bar.cloneNode(true),size=state.length
+          const counts=state.map(chat=>chat.n)
+          try{
+            for(const chat of state)chat.n=0
+            for(const [category,n] of [[0,3],[0,12],[1,8],[1,4],[2,8]])state.push({category,n})
+            const read=()=>{
+              updateUnreadTabs(sample)
+              return [...sample.querySelectorAll('.tabs button')].map(b=>b.querySelector('.tabUnread')?.textContent||'')
+            }
+            const initial=read()
+            state[size].n=0
+            state[size+1].n=0
+            state[size+4].n=123
+            return [initial,read()]
+          }finally{
+            state.length=size
+            state.forEach((chat,i)=>chat.n=counts[i])
+          }
+        }),[['15','12','8'],['','12','99+']])
+        const before=await peerRow.boundingBox()
+        await page.evaluate(()=>menu())
+        await page.locator('#sheet.profileDrawer').waitFor()
+        const version=require('node:fs').readFileSync('android/app/build.gradle','utf8').match(/versionName\s+"([^"]+)"/)[1]
+        assert((await page.locator('.drawerTech').innerText()).includes('Версия '+version))
+        assert.equal(await page.locator('.credits[open],.artCredit').count(),0)
+        await page.evaluate(()=>Promise.all(sheet.getAnimations().map(a=>a.finished.catch(()=>{}))))
+        assert.deepEqual(await peerRow.boundingBox(),before)
+        if(name==='Коралл'){
+          await page.locator('#quickSettings').click()
+          await page.locator('.quickSlots button').nth(3).click()
+          await page.locator('.quickEditor [aria-label="Животные и природа"]').click()
+          await page.locator('.quickEditor img[alt="🐵"]').locator('..').locator('..').click()
+
+          await page.locator('#quickSave').click()
+          assert.deepEqual(await page.evaluate(()=>quickReactions()),['❤️','👍','😂','🐵','🔥'])
+        }
+        await page.evaluate(()=>sheet.close())
+      }
+      await peerRow.click()
       return page
     }
     const a=await open('Маяк','Коралл')
     const b=await open('Коралл','Маяк')
+    if(mobile&&process.env.TEST_GIF){
+      await b.waitForFunction(()=>active>=0&&!motion)
+      const count=await a.locator('.gifMessage').count()
+      await b.tap('#emojiBtn')
+      await b.locator('.emojiTabs').getByText('GIF',{exact:true}).tap()
+      await b.locator('.gifTiles img').first().waitFor()
+      await b.locator('.gifGroups').getByText('Объятия',{exact:true}).tap()
+      await b.fill('.gifSearch input','смех')
+      await b.locator('.gifTiles .loaded img[alt="Смех"]').first().waitFor({timeout:20000})
+      await b.locator('.gifTiles .loaded img[alt="Смех"]').first().tap()
+      const msg=a.locator('.gifMessage').nth(count)
+      await msg.scrollIntoViewIfNeeded()
+      await msg.locator('img').waitFor()
+      assert(await msg.locator('img').evaluate(i=>i.naturalWidth>0))
+      const event=a.waitForEvent('download')
+      await msg.locator('.saveGif').click()
+      const file=await (await event).path()
+      const fs=require('node:fs')
+      assert.equal(fs.readFileSync(file).subarray(0,3).toString(),'GIF')
+      await b.tap('#emojiBtn')
+      await b.locator('.gifGroups').getByText('Недавние',{exact:true}).tap()
+      assert.equal(await b.locator('.gifTiles img').first().getAttribute('alt'),'Смех')
+      assert.deepEqual(errors,[])
+      console.log('GIF library, search, categories, send, file download and recents passed')
+      return
+    }
+    if(mobile&&process.env.TEST_ROUTES){
+      await a.waitForFunction(()=>live)
+      await a.evaluate(()=>{
+        window.routeSignals=[]
+        window.VolnaRoute={postMessage:m=>routeSignals.push(m)}
+        socket.close()
+      })
+      await a.waitForFunction(()=>routeSignals.length===1)
+      await a.waitForFunction(()=>live)
+      assert.deepEqual(await a.evaluate(async()=>{
+        const original=window.fetch
+        try{
+          for(const code of [401,403,429,502,0]){
+            window.fetch=async()=>{if(!code)throw TypeError('connection closed');return new Response(null,{status:code})}
+            await routeFetch('/sync',{}).catch(()=>{})
+          }
+          reset()
+          return routeSignals
+        }finally{window.fetch=original}
+      }),['lost','lost','lost'])
+      console.log('Socket close, reconnect, network failure and HTTP status checks passed')
+      return
+    }
+    if(mobile&&process.env.TEST_DOUBLE){
+      await b.reload()
+      await b.waitForFunction(()=>active>=0&&live&&!motion)
+      assert.equal(await b.evaluate(()=>quickPrefs.emoji),'🐵')
+      await b.evaluate(()=>editQuickReactions())
+      await b.locator('.quickSlots button').last().click()
+      await b.locator('#quickSave').click()
+      await b.evaluate(()=>{
+        sheet.close()
+        // Simulate entering from a route without a local preference.
+        localStorage.removeItem(quickKey()+'.prefs')
+      })
+      await b.reload()
+      await b.waitForFunction(()=>active>=0&&live&&!motion)
+      assert.equal(await b.evaluate(()=>quickPrefs.emoji),'🔥')
+      for(const [sender,receiver,emoji] of [[a,b,'🔥'],[b,a,'👍']]){
+        const text=await send(sender,receiver)
+        const target=receiver.locator('.msg').filter({hasText:text}).first()
+        await receiver.waitForTimeout(500)
+        await target.scrollIntoViewIfNeeded()
+        await receiver.waitForTimeout(450)
+        const r=await target.boundingBox()
+        for(let n=0;n<2;n++)await receiver.touchscreen.tap(r.x+r.width/2,r.y+r.height/2)
+        await sender.locator('.msg').filter({hasText:text}).locator('.reactCount img[alt="'+emoji+'"]').waitFor()
+        assert(!await receiver.locator('#sheet').isVisible())
+        await target.tap()
+        await receiver.locator('#sheet .emojiActions').waitFor()
+        await receiver.evaluate(()=>sheet.close())
+      }
+      assert.deepEqual(errors,[])
+      console.log('Double taps, custom and default reactions, single tap passed')
+      return
+    }
+    if(mobile&&process.env.TEST_ATTACHMENTS==='1')return await require(process.cwd()+'/attachment-test.cjs')(a,b,errors)
+    if(mobile){
+      await a.waitForFunction(()=>active>=0&&!motion)
+      const input=a.locator('footer textarea')
+      const draft='Первая строка\nВторая 🌊'
+      await input.fill(draft)
+      const held=await a.evaluate(async()=>{
+        const back=history.back
+        try{
+          // Hold history navigation for two paints after the swipe has finished.
+          await new Promise(resolve=>{
+            history.back=resolve
+            leaveChat(rootView.clientWidth*.6)
+          })
+          await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)))
+          return under?.isConnected&&under.querySelector('.row')!=null&&getComputedStyle(rootView).visibility==='hidden'
+        }finally{history.back=back;back.call(history)}
+      })
+      assert(held,'The list must cover the old chat until navigation commits')
+      await a.waitForFunction(()=>active<0&&!motion&&getComputedStyle(rootView).visibility==='visible')
+      const peer=a.locator('.row[data-chat]').filter({hasText:'Коралл'}).first()
+      await peer.locator('.hasDraft').waitFor()
+      assert.equal(await a.locator('.row .hasDraft').count(),1)
+      await a.reload()
+      await peer.locator('.hasDraft').waitFor()
+      await peer.click()
+      await input.waitFor()
+      assert.equal(await input.inputValue(),draft)
+      await a.locator('.draftMirror .glassEmoji').first().waitFor({state:'attached'})
+      await input.fill('')
+      assert.equal(await a.evaluate(()=>readDraft(state[active].id)),'')
+      assert.equal(await b.locator('footer textarea').inputValue(),'')
+      console.log('Draft preview, reload, emoji and removal passed')
+    }
     const prefix='order-'+Date.now()+'-'
     if(mobile){
       for(const page of [a,b]){
@@ -148,14 +320,25 @@ async function test(){
         if(delay){delay=false;await new Promise(resolve=>setTimeout(resolve,450))}
         await r.continue()
       })
+      const bubbles=await a.evaluate(prefix=>{
+        const button=document.querySelector('#send'),field=document.querySelector('footer textarea')
+        const icon=button.querySelector('svg')
+        field.value=prefix+1
+        field.dispatchEvent(new Event('input',{bubbles:true}))
+        const visible=icon===button.querySelector('svg')&&icon.getBoundingClientRect().width===30
+        button.click()
+        return [visible,icon.querySelectorAll('circle').length,button.querySelectorAll('.spark').length]
+      },prefix)
+      assert.deepEqual(bubbles,[true,3,3])
       await a.evaluate(prefix=>{
-        for(let i=1;i<=3;i++){
+        for(let i=2;i<=3;i++){
           document.querySelector('footer textarea').value=prefix+i
           document.querySelector('footer').closest('form').requestSubmit()
         }
       },prefix)
       const batch=b.locator('.scroll>.msg').filter({hasText:prefix})
       await batch.nth(2).waitFor()
+      assert.equal(await a.evaluate(()=>readDraft(state[active].id)),'')
       assert.deepEqual((await batch.allTextContents()).map(s=>s.split(prefix)[1][0]),['1','2','3'])
       console.log('Mobile controls and ordered sends passed')
     }
@@ -194,17 +377,35 @@ async function test(){
     const first=await send(a,b)
     const original=b.locator('.msg').filter({hasText:first}).first()
     await original.tap()
-    assert(await b.locator('.emojiActions button').evaluateAll(buttons=>buttons.length===6&&buttons.every(btn=>{
+    assert(await b.locator('.emojiActions button').evaluateAll((buttons,count)=>buttons.length===count&&buttons.every(btn=>{
       const rect=btn.getBoundingClientRect()
       return rect.left>=0&&rect.right<=innerWidth&&rect.width>=48&&rect.height>=48
-    })))
-    await b.locator('.emojiActions button:has(img[alt="🔥"])').tap()
-    await a.locator('.msg').filter({hasText:first}).locator('.reactCount img[alt="🔥"]').waitFor()
+    }),mobile?5:6))
+    const reaction=mobile?'🐵':'🔥'
+    await b.locator('.emojiActions button:has(img[alt="'+reaction+'"])').tap()
+    await a.locator('.msg').filter({hasText:first}).locator('.reactCount img[alt="'+reaction+'"]').waitFor()
     await original.tap()
     await b.locator('#replyMessage').tap()
     await b.locator('#replyDraft').tap()
-    await original.tap()
-    await b.locator('#replyMessage').tap()
+    if(mobile){
+      const swipe=await b.context().newCDPSession(b)
+      async function swipeMessage(distance){
+        const r=await original.boundingBox()
+        const x=r.x+r.width-10,y=r.y+r.height/2
+        for(const dx of [0,12,distance]){
+          await swipe.send('Input.dispatchTouchEvent',{type:dx?'touchMove':'touchStart',touchPoints:[{x:x-dx,y}]})
+        }
+        await swipe.send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]})
+      }
+      await swipeMessage(26)
+      assert.equal(await b.locator('#replyDraft,.swipeReply').count(),0)
+      await original.evaluate(el=>Promise.all(el.getAnimations().map(a=>a.finished.catch(()=>{}))))
+      await swipeMessage(72)
+      assert.equal(await b.locator('.swipeReply').count(),0)
+    }else{
+      await original.tap()
+      await b.locator('#replyMessage').tap()
+    }
     await b.locator('#replyDraft').waitFor()
     const last=await send(b,a)
     await a.locator('.msg').filter({hasText:last}).locator('.quote').filter({hasText:first}).waitFor()

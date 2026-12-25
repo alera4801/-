@@ -1,10 +1,15 @@
 // Standalone companion for the existing gateway. No access to Docker or DB.
 import {readFileSync,writeFileSync,symlinkSync} from 'node:fs'
-import {generateKeyPairSync,sign,X509Certificate} from 'node:crypto'
+import {createPrivateKey,createPublicKey,generateKeyPairSync,sign,X509Certificate} from 'node:crypto'
 import {get} from 'node:https'
 const host=process.env.PUBLIC_HOST
 if(!/^[a-z0-9-]+\.trycloudflare\.com$/.test(host))throw Error('Invalid fallback host')
-const pair=generateKeyPairSync('ec',{namedCurve:'prime256v1'})
+function signingPair(){
+ if(!process.env.ROUTE_KEY_FILE)return generateKeyPairSync('ec',{namedCurve:'prime256v1'})
+ const privateKey=createPrivateKey(readFileSync(process.env.ROUTE_KEY_FILE))
+ return {privateKey,publicKey:createPublicKey(privateKey)}
+}
+const pair=signingPair()
 writeFileSync('/tmp/public.der',pair.publicKey.export({type:'spki',format:'der'}))
 const ca=new X509Certificate(readFileSync('/ca.der')).toString()
 const upstream=process.env.UPSTREAM

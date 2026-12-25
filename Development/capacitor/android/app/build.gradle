@@ -13,8 +13,8 @@ android {
     defaultConfig {
         applicationId "ru.volna.preview"
         minSdkVersion rootProject.ext.minSdkVersion
-        versionCode 9
-        versionName "0.22-mobile"
+        versionCode 31
+        versionName "0.22.31"
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
         aaptOptions {
              // Files and dirs to omit from the packaged assets dir, modified to accommodate modern web apps.
@@ -39,6 +39,7 @@ android {
 }
 
 dependencies {
+    implementation "androidx.webkit:webkit:$androidxWebkitVersion"
     implementation "com.squareup.okhttp3:okhttp:4.12.0"
     implementation fileTree(include: ['*.jar'], dir: 'libs')
     implementation "androidx.appcompat:appcompat:$androidxAppCompatVersion"

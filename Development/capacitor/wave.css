@@ -1,0 +1,18 @@
+#tide,#waveLogin{
+ position:fixed;inset:0;box-sizing:border-box;z-index:90;pointer-events:none;
+ width:100vw;max-width:none;height:100dvh;padding:0;margin:0;
+ background:radial-gradient(ellipse at 50% 46%,#104854,#04111f 85%);color:#f1ffff
+}
+.waveScene{position:absolute;inset:0;overflow:hidden;text-align:center}
+.waveScene .waveBrand{position:absolute;top:36.5%;left:0;width:100%;transform:translateY(-44px)}
+#tide .waveBrand svg,#waveLogin .waveBrand svg{display:block;width:88px;height:88px;margin:auto;color:#63f6e2;animation:volnaDrift 4s ease-in-out infinite alternate}
+#tide .waveBrand strong,#waveLogin .waveBrand strong{display:block;font:700 34px/42px system-ui;margin:6px auto 0;color:#f1ffff}
+#tide .seaRibbon,#waveLogin .seaRibbon{position:absolute;left:0;top:56%;display:block;width:200%;height:46%;animation:volnaFlow 8s linear infinite}
+#tide .seaRibbon.second,#waveLogin .seaRibbon.second{top:60.5%;animation:volnaFlow 5s linear infinite reverse;animation-delay:-1.6s}
+#tide .seaRibbon.third,#waveLogin .seaRibbon.third{top:65%;animation-delay:-5.2s}
+.waveScene .seaBubble{position:absolute;bottom:32%;left:var(--x);width:var(--d);height:var(--d);border-radius:50%;border:1px solid #6cf6ed58;animation:volnaRise 11s linear infinite;animation-delay:var(--delay)}
+@keyframes volnaFlow{to{transform:translateX(-50%)}}
+@keyframes volnaRise{0%{opacity:0}20%,75%{opacity:1}50%{transform:translate(12px,-32vh)}100%{transform:translate(0,-65vh);opacity:0}}
+@keyframes volnaDrift{from{transform:translateY(-5px)}to{transform:translateY(5px)}}
+@media(prefers-reduced-motion:reduce){.waveScene *{animation:none!important}.waveScene .seaBubble{display:none}}
+

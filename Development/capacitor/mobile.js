@@ -67,8 +67,8 @@ function unpackChat(x){
    continue
   }
   if(reply)continue
-  const match=/^Реакция (❤️|👍|😂|😮|😢|🔥|—) · ([a-f0-9-]{36})$/.exec(p.body)
-  if(!match)continue
+  const match=/^Реакция (\S+) · ([a-f0-9-]{36})$/.exec(p.body)
+  if(!match||(match[1]!=='—'&&!glassValues.has(match[1])))continue
   const target=displayPosts.get(match[2])
   if(target&&dialog(target)!==dialog(p))continue
   displayPosts.delete(p.id)
@@ -120,6 +120,7 @@ function mobileText(el,text,draft=false){
  if(renderedEmojiText.get(el)===text)return
  renderedEmojiText.set(el,text)
  el.textContent=''
+ if(!draft&&el.classList.contains('msg')&&sharedLink(el,text))return
  if(!/\p{Extended_Pictographic}|\p{Regional_Indicator}|\u20e3/u.test(text)){el.textContent=text;return}
  const parts=segments?Array.from(segments.segment(text),x=>x.segment):text.split(glassPattern)
  let count=0,plain=''
@@ -140,33 +141,8 @@ function mobileText(el,text,draft=false){
  if(plain)el.append(plain)
  if(count&&count<=3&&el.classList.contains('msg')&&!el.textContent.trim())el.classList.add('bigPearls')
 }
-function mobileComposer(send,field){
- const footer=field.parentElement,form=footer.closest('form')
- const grid=$('#pearlGrid'),tray=$('#tray'),em=$('#emojiBtn'),photo=$('#paperclip')
- const tabs=document.createElement('div')
- tabs.className='emojiTabs'
- const stickers=[...tray.children]
- const packs=[{name:'Пузырёк',start:0},...extraPacks]
- const chooser=document.createElement('div')
- chooser.className='stickerPacks'
- chooser.setAttribute('role','group')
- chooser.setAttribute('aria-label','Наборы стикеров')
- let selected=0
- function showPack(index){
-  selected=index
-  const set=packs[index]
-  const end=packs[index+1]?.start??stickers.length
-  Array.from(chooser.children).forEach((b,k)=>b.setAttribute('aria-pressed',String(index===k)))
-  grid.replaceChildren(tabs,chooser,...stickers.slice(set.start,end))
-  grid.scrollTop=0
-  dock()
- }
- packs.forEach((set,index)=>{
-  const button=document.createElement('button')
-  button.type='button';button.textContent=set.name
-  button.onclick=()=>showPack(index)
-  chooser.append(button)
- })
+const recentEmoji=()=>[...new Set((localStorage.volnaRecent||'').split('|').filter(Boolean))]
+function createEmojiPicker(insert){
  const rail=document.createElement('div'),feed=document.createElement('div')
  rail.className='emojiCategories'
  rail.setAttribute('role','group')
@@ -185,14 +161,6 @@ function mobileComposer(send,field){
   [9,'Флаги','M5 22V4c5-4 9 4 15 0v11c-6 4-10-4-15 0']
  ]
  let data,sections=[],activeGroup=-1
- const recent=()=>[...new Set((localStorage.volnaRecent||'').split('|').filter(Boolean))]
- function insert(value){
-  if(field.value.length+value.length-field.selectionEnd+field.selectionStart>field.maxLength)return
-  field.setRangeText(value,field.selectionStart,field.selectionEnd,'end')
-  field.dispatchEvent(new Event('input',{bubbles:true}))
-  field.scrollTop=field.scrollHeight
-  localStorage.volnaRecent=[value,...recent().filter(v=>v!==value)].slice(0,32).join('|')
- }
  function emojiButton([value,label]){
   const b=document.createElement('button')
   b.type='button';b.setAttribute('aria-label',label)
@@ -202,7 +170,7 @@ function mobileComposer(send,field){
  }
  function refreshRecent(){
   if(!sections.length)return
-  const list=recent().map(v=>data.byValue.get(v)).filter(Boolean)
+  const list=recentEmoji().map(v=>data.byValue.get(v)).filter(Boolean)
   const row=sections[0].querySelector('.emojiBlock')
   row.replaceChildren(...list.map(emojiButton))
   if(!list.length){
@@ -255,24 +223,64 @@ function mobileComposer(send,field){
    }
   }
  }
- async function showEmoji(){
-  grid.replaceChildren(tabs,rail,feed)
-  try{
-   const catalog=await emojiCatalog()
-   if(!grid.isConnected||grid.dataset.tab!=='emoji')return
-   if(!data){data=catalog;buildSections()}
-   refreshRecent()
-   feed.scrollTop=0;rail.scrollLeft=0;trackGroup()
-   dock()
-  }catch{hint('Не удалось открыть каталог эмодзи')}
+ async function show(){
+  const catalog=await emojiCatalog()
+  if(!feed.isConnected)return
+  if(!data){data=catalog;buildSections()}
+  refreshRecent()
+  feed.scrollTop=0;rail.scrollLeft=0;trackGroup()
  }
- const buttons=[['emoji','Эмодзи'],['stickers','Стикеры']].map(([tab,label],i)=>{
+ return {rail,feed,show,dispose:()=>observer.disconnect()}
+}
+
+function mobileComposer(send,field){
+ const footer=field.parentElement,form=footer.closest('form')
+ const grid=$('#pearlGrid'),tray=$('#tray'),em=$('#emojiBtn'),photo=$('#paperclip')
+ const tabs=document.createElement('div')
+ tabs.className='emojiTabs'
+ const stickers=[...tray.children]
+ const packs=[{name:'Пузырёк',start:0},...extraPacks]
+ const chooser=document.createElement('div')
+ chooser.className='stickerPacks'
+ chooser.setAttribute('role','group')
+ chooser.setAttribute('aria-label','Наборы стикеров')
+ let selected=0
+ function showPack(index){
+  selected=index
+  const set=packs[index]
+  const end=packs[index+1]?.start??stickers.length
+  Array.from(chooser.children).forEach((b,k)=>b.setAttribute('aria-pressed',String(index===k)))
+  grid.replaceChildren(tabs,chooser,...stickers.slice(set.start,end))
+  grid.scrollTop=0
+  dock()
+ }
+ packs.forEach((set,index)=>{
+  const button=document.createElement('button')
+  button.type='button';button.textContent=set.name
+  button.onclick=()=>showPack(index)
+  chooser.append(button)
+ })
+ function insert(value){
+  if(field.value.length+value.length-field.selectionEnd+field.selectionStart>field.maxLength)return
+  field.setRangeText(value,field.selectionStart,field.selectionEnd,'end')
+  field.dispatchEvent(new Event('input',{bubbles:true}))
+  field.scrollTop=field.scrollHeight
+  localStorage.volnaRecent=[value,...recentEmoji().filter(v=>v!==value)].slice(0,32).join('|')
+ }
+ const picker=createEmojiPicker(insert)
+ async function showEmoji(){
+  grid.replaceChildren(tabs,picker.rail,picker.feed)
+  try{await picker.show();dock()}catch{hint('Не удалось открыть каталог эмодзи')}
+ }
+ const showGifs=gifPicker(grid,tabs,state[active].id)
+ const buttons=[['emoji','Эмодзи'],['gif','GIF'],['stickers','Стикеры']].map(([tab,label],i)=>{
   const btn=document.createElement('button')
   btn.type='button';btn.textContent=label;tabs.append(btn)
   btn.onclick=()=>{
    buttons.forEach((b,k)=>b.setAttribute('aria-pressed',String(i===k)))
    grid.dataset.tab=tab;grid.scrollTop=0
-   if(tab==='stickers')showPack(selected)
+   if(tab==='gif')showGifs()
+   else if(tab==='stickers')showPack(selected)
    else if(!grid.hidden)showEmoji()
    dock()
   }
@@ -284,11 +292,13 @@ function mobileComposer(send,field){
  em.onclick=()=>{
   original()
   if(!grid.hidden&&grid.dataset.tab==='emoji')showEmoji()
+  if(!grid.hidden&&grid.dataset.tab==='gif')showGifs()
   dock()
  }
- em.setAttribute('aria-label','Эмодзи и стикеры')
+ em.setAttribute('aria-label','Эмодзи, GIF и стикеры')
  footer.prepend(em)
  field.after(photo)
+ bindAttachments(photo,state[active].id)
  $('.pearlRail').remove()
  bindVoice(send,field)
  const editor=document.createElement('div'),mirror=document.createElement('div')
@@ -299,8 +309,7 @@ function mobileComposer(send,field){
  editor.append(field,mirror)
  const scrollDraft=()=>{mirror.scrollTop=field.scrollTop;mirror.scrollLeft=field.scrollLeft}
  field.addEventListener('scroll',scrollDraft)
- const arrow='<svg class="sendArrow" viewBox="0 0 32 32" aria-hidden="true"><path d="M4 15 27 5l-8 23-4-10-11-3Z M15 18 27 5"/></svg>'
- send.innerHTML=clipIcon('send')+arrow
+ // Keep the original three SVG circles. launch() animates each one on submit.
  const syncButton=()=>{
   const ready=!!field.value.trim()
   if(ready)closeFan()
@@ -423,3 +432,159 @@ function tideEntrance(){
  window.addEventListener('hashchange',finish)
  motions[0].onfinish=finish
 }
+
+const defaultQuick=['❤️','👍','😂','😮','🔥']
+const quickKey=()=> 'volna.quick.'+me.id
+function validQuick(values){
+ return Array.isArray(values)&&values.length===5&&new Set(values).size===5&&values.every(v=>glassValues.has(v))
+}
+let quickPrefs
+function storeQuick(values,emoji){
+ const prefs={values:[...values],emoji}
+ const data=JSON.stringify(prefs)
+ localStorage.setItem(quickKey()+'.prefs',data)
+ quickPrefs=prefs
+ window.VolnaQuick?.postMessage(JSON.stringify({id:me.id,data}))
+}
+function restoreQuick(){
+ if(quickPrefs)return
+ let prefs,legacy
+ try{
+  prefs=JSON.parse(localStorage.getItem(quickKey()+'.prefs'))
+  legacy=JSON.parse(localStorage.getItem(quickKey()))
+ }catch{}
+ const values=validQuick(legacy)?legacy:defaultQuick
+ quickPrefs=validQuick(prefs?.values)&&prefs.values.includes(prefs.emoji)?prefs:{values,emoji:values[doubleSlot(values)]}
+ if(!window.VolnaQuick)return
+ const initial=quickPrefs
+ VolnaQuick.onmessage=event=>{
+  if(quickPrefs!==initial)return
+  try{
+   if(!event.data){
+    if(prefs||validQuick(legacy))storeQuick(initial.values,initial.emoji)
+    return
+   }
+   const shared=JSON.parse(event.data)
+   if(!validQuick(shared?.values)||!shared.values.includes(shared.emoji))return
+   quickPrefs=shared
+   localStorage.setItem(quickKey()+'.prefs',event.data)
+  }catch{}
+ }
+ VolnaQuick.postMessage(JSON.stringify({id:me.id}))
+}
+function quickReactions(){
+ restoreQuick()
+ return [...quickPrefs.values]
+}
+function addQuickSettings(){
+ const button=document.createElement('button')
+ button.id='quickSettings'
+ button.innerHTML=icon('M12 21C-8 9 7-2 12 7c5-9 20 2 0 14Z')+'<span>Быстрые реакции</span>'
+ button.onclick=editQuickReactions
+ $('#tone').before(button)
+}
+function doubleSlot(values){
+ try{
+  const saved=localStorage.getItem(quickKey()+'.double')
+  if(/^[0-4]$/.test(saved))return Number(saved)
+ }catch{}
+ return Math.max(0,values.indexOf('👍'))
+}
+function editQuickReactions(){
+ const values=quickReactions()
+ let slot=values.indexOf(quickPrefs.emoji)
+ panel('Быстрые реакции','<div class="quickEditor"><p>Выберите реакцию для двойного тапа. Эмодзи в выделенной ячейке можно заменить ниже.</p><div class="quickSlots"></div><div id="doubleChoice" role="status"></div><div class="quickButtons"><button id="quickReset">Сбросить</button><button id="quickSave">Сохранить</button></div></div>')
+ sheet.scrollTop=0
+ const slots=sheet.querySelector('.quickSlots')
+ const choice=$('#doubleChoice')
+
+ function draw(){
+  choice.replaceChildren(emojiImage(values[slot]),'На двойной тап')
+
+  slots.replaceChildren(...values.map((v,i)=>{
+   const button=document.createElement('button')
+   button.append(emojiImage(v))
+   button.setAttribute('aria-pressed',String(slot===i))
+   button.classList.toggle('doubleSlot',slot===i)
+   button.setAttribute('aria-label','Реакция '+(i+1)+' '+v+(slot===i?' · двойной тап':''))
+   button.onclick=()=>{slot=i;draw();slots.children[i].focus({preventScroll:true})}
+   return button
+  }))
+ }
+ const picker=createEmojiPicker(value=>{
+  const other=values.indexOf(value)
+  if(other>=0)values[other]=values[slot]
+  values[slot]=value
+  draw()
+ })
+ slots.after(picker.rail,picker.feed)
+ draw()
+ picker.show().catch(()=>hint('Не удалось открыть каталог эмодзи'))
+ sheet.addEventListener('close',picker.dispose,{once:true})
+ $('#quickReset').onclick=()=>{values.splice(0,5,...defaultQuick);slot=values.indexOf('👍');draw()}
+ $('#quickSave').onclick=()=>{
+  try{storeQuick(values,values[slot])}catch{return hint('Не удалось сохранить реакции')}
+  picker.dispose()
+  sheet.removeEventListener('close',picker.dispose)
+  menu()
+ }
+}
+
+// Hold the single tap until the second tap can be distinguished from it.
+// Keyboard activation and explicit media controls bypass the gesture.
+let pendingTap=null
+const reacting=new Set()
+function clearMessageTap(){
+ clearTimeout(pendingTap?.timer)
+ pendingTap=null
+}
+async function doubleReaction(row){
+ const id=row.dataset.message,post=displayPosts.get(id)
+ if(!post||post.gone||reacting.has(id))return
+ restoreQuick()
+ const emoji=quickPrefs.emoji
+ if(!reduced.matches){
+  const badge=emojiImage(emoji),r=row.getBoundingClientRect()
+  badge.classList.add('tapFeedback')
+  badge.style.left=(r.left+r.width/2)+'px'
+  badge.style.top=Math.max(48,r.top+r.height/2)+'px'
+  badge.setAttribute('aria-hidden','true')
+  document.body.append(badge)
+  badge.animate([
+   {transform:'translate(-50%,-30%) scale(.45)',opacity:0},
+   {transform:'translate(-50%,-75%) scale(1.12)',opacity:1,offset:.35},
+   {transform:'translate(-50%,-135%) scale(.85)',opacity:0}
+  ],{duration:510,easing:'ease-out'}).onfinish=()=>badge.remove()
+ }
+ if(post.reactions?.some(r=>r.mine&&r.emoji===emoji))return
+ reacting.add(id)
+ try{
+  await api('modify',{id,action:'react',emoji})
+  if(!live)await sync()
+ }catch(e){error(e)}finally{reacting.delete(id)}
+}
+for(const event of ['pointercancel','contextmenu','scroll'])box.addEventListener(event,clearMessageTap,{passive:true})
+window.addEventListener('hashchange',clearMessageTap)
+box.addEventListener('click',e=>{
+ const row=e.target.closest('[data-message]')
+ if(!row||!e.detail||e.button!==0||sheet.open||active<0||drag?.locked||performance.now()<blockedTap||
+    row.classList.contains('recalled')||e.target.closest('.quote,a,input,video,audio,[data-message] button:not(.viewPhoto)')){
+  clearMessageTap()
+  return
+ }
+ const prior=pendingTap,chat=active,photo=e.target.closest('.viewPhoto')
+ clearMessageTap()
+ e.stopImmediatePropagation()
+ e.preventDefault()
+ if(prior&&prior.id===row.dataset.message&&prior.chat===chat&&Math.hypot(e.clientX-prior.x,e.clientY-prior.y)<48){
+  doubleReaction(row)
+  return
+ }
+ const id=row.dataset.message
+ pendingTap={chat,id,x:e.clientX,y:e.clientY,timer:setTimeout(()=>{
+  pendingTap=null
+  if(active!==chat||sheet.open||drag?.locked||performance.now()<blockedTap)return
+  if(photo?.isConnected)photo.click()
+  else if(renderedText.has(id))openText(renderedText.get(id))
+ },300)}
+},true)

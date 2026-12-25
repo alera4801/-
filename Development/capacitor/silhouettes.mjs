@@ -55,3 +55,16 @@ Object.assign(silhouettes,{
  '🙉':svg(monkey+grin+pair(path('M10 58Q1 44 5 25Q7 17 10 27L12 18Q16 14 16 23L14 56','#ffbc85','#633f45',2.6))),
  '🙊':svg(monkey+'<g transform="translate(36 24) scale(.8 .69) translate(-36 0)">'+palm+'</g>')
 })
+
+// Translucent tinted glass with a bright edge and small specular highlights.
+function glassShape(d,color,light){
+ return path(d,color,color+'30',4.6)+path(d,light,'none',1.9)
+}
+const love='M36 63C29 57 5 42 5 25C5 7 26 3 36 18C46 3 67 7 67 25C67 42 43 57 36 63Z'
+const flame='M30 5C47 11 54 23 50 33Q57 30 58 23C75 54 51 67 36 67C14 67 1 46 16 26Q16 36 23 38C19 24 36 21 30 5Z'
+const like='M20 31C30 23 32 19 34 9C35 3 45 5 45 15Q45 20 42 27H58C66 27 68 35 62 39C67 43 64 49 60 50Q64 56 57 60Q57 66 48 66H36Q30 66 20 61Z'
+Object.assign(silhouettes,{
+ '❤️':svg(glassShape(love,'#ff477f','#ffe2ef')+path('M13 25Q14 16 23 16',ice,'none',3.7)+dot(13,32,1.8)+path('M43 49Q54 41 58 33','#ff91ba','none',2.6)),
+ '🔥':svg(glassShape(flame,'#ff784a','#fff0b3')+path('M36 66C23 64 21 53 30 44Q29 50 34 51Q40 44 37 35C54 49 49 64 36 66Z','#ffe581','#ffb02e88',3.5)+path('M34 25Q39 21 38 16',ice,'none',3)+dot(30,31,1.8)),
+ '👍':svg(glassShape(like,'#4bf3ef','#e2ffff')+path('M62 39H51M60 50H49M57 60H47',aqua,'none',2.8)+glassShape('M9 29H16Q20 29 20 33V60Q20 64 16 64H9Q5 64 5 60V33Q5 29 9 29Z','#31d9ff','#ddffff')+dot(12.5,56,2.3)+path('M28 35Q34 30 37 25',ice,'none',3.1))
+})

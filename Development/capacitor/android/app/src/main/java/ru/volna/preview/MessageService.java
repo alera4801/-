@@ -1,6 +1,8 @@
 package ru.volna.preview;
 
 import android.app.*;
+import android.app.job.JobParameters;
+import android.app.job.JobService;
 import android.content.*;
 import android.os.*;
 import java.util.*;
@@ -9,9 +11,9 @@ import org.json.*;
 import okhttp3.*;
 import java.io.IOException;
 
-public final class MessageService extends Service {
-    private static final String MSG="messages", LINK="connection";
-    private static final int STATUS=40, NOTICE=41;
+public final class MessageService extends JobService {
+    private static final String MSG="messages";
+    private static final int NOTICE=41;
     private final Handler ui=new Handler(Looper.getMainLooper());
     private final OkHttpClient client=new OkHttpClient.Builder().followRedirects(false)
         .followSslRedirects(false).pingInterval(28,TimeUnit.SECONDS).build();
@@ -27,7 +29,30 @@ public final class MessageService extends Service {
     private boolean loading;
     private final Runnable refresh=this::loadPreviews;
 
-    @Override public IBinder onBind(Intent i){return null;}
+    private JobParameters check;
+    private final Runnable timeout=this::finishCheck;
+
+    // While the app is active the socket receives messages immediately. Android
+    // can stop the service in the background. A scheduled check reads one snapshot.
+    @Override public boolean onStartJob(JobParameters params){
+        if(socket!=null)return false;
+        if(!start(null))return false;
+        check=params;
+        ui.postDelayed(timeout,30000);
+        return true;
+    }
+    private void finishCheck(){
+        if(check==null)return;
+        JobParameters params=check;
+        check=null;
+        ui.removeCallbacks(timeout);
+        jobFinished(params,false);
+    }
+    @Override public boolean onStopJob(JobParameters params){
+        check=null;
+        ui.removeCallbacks(timeout);
+        return false;
+    }
     @Override public void onCreate(){
         super.onCreate();
         manager=getSystemService(NotificationManager.class);
@@ -35,21 +60,24 @@ public final class MessageService extends Service {
         NotificationChannel messages=new NotificationChannel(MSG,"Сообщения",NotificationManager.IMPORTANCE_HIGH);
         messages.setLockscreenVisibility(Notification.VISIBILITY_PRIVATE);
         manager.createNotificationChannel(messages);
-        NotificationChannel status=new NotificationChannel(LINK,"Фоновое соединение",NotificationManager.IMPORTANCE_LOW);
-        status.setShowBadge(false);status.setSound(null,null);
-        manager.createNotificationChannel(status);
-        startForeground(STATUS,new Notification.Builder(this,LINK).setSmallIcon(R.drawable.volna_notice)
-            .setContentTitle("Волна").setContentText("Получение сообщений в фоне")
-            .setOngoing(true).setShowWhen(false).setOnlyAlertOnce(true).build());
+        manager.cancel(40);
+        manager.deleteNotificationChannel("connection");
+        for(android.service.notification.StatusBarNotification n:manager.getActiveNotifications()){
+            if(n.getId()==NOTICE&&n.getTag()!=null)posted.put(n.getTag(),"");
+        }
     }
     @Override public int onStartCommand(Intent i,int flags,int id){
+        if(!start(i))stopSelfResult(id);
+        return START_NOT_STICKY;
+    }
+    private boolean start(Intent i){
         String base=i==null?prefs.getString("origin",null):i.getStringExtra("origin");
         activity=i==null?prefs.getString("activity",null):i.getStringExtra("activity");
         if(base==null||activity==null||!(base.startsWith("https://")||base.equals("http://127.0.0.1:8787"))){
-            stopSelf();return START_NOT_STICKY;
+            return false;
         }
         String key=ChatAlerts.session(base);
-        if(key==null||!manager.areNotificationsEnabled()){stopSelf();return START_NOT_STICKY;}
+        if(key==null||!manager.areNotificationsEnabled()){return false;}
         if(!key.equals(session)||!base.equals(origin)){
             if(socket!=null)socket.cancel();
             socket=null;pending.clear();posted.clear();loading=false;
@@ -57,7 +85,7 @@ public final class MessageService extends Service {
             prefs.edit().putString("origin",base).putString("activity",activity).apply();
             connect();
         }
-        return START_STICKY;
+        return true;
     }
     private boolean authenticated(){
         if(stopped)return false;
@@ -85,7 +113,7 @@ public final class MessageService extends Service {
         ui.post(()->{
             if(stopped||w!=socket)return;
             socket=null;
-            if(code==4001){stopSelf();return;}
+            if(code==4001){finishCheck();stopSelf();return;}
             ui.postDelayed(retry,Math.min(60000,1500L<<Math.min(6,attempts++)));
         });
     }
@@ -99,20 +127,21 @@ public final class MessageService extends Service {
             boolean same=user.equals(prefs.getString("user",""));
             long cursor=same?prefs.getLong("cursor",0):0,newest=cursor;
             Set<String> known=prefs.getStringSet("known",Collections.emptySet()),next=new HashSet<>();
+            Set<String> unreadChats=new HashSet<>();
             Map<String,String> fresh=new LinkedHashMap<>();
             for(int n=0;n<items.length();n++){
                 JSONObject item=items.getJSONObject(n);
                 String chat=item.getString("chat"),id=item.getString("id");
                 long time=item.getLong("created");
-                next.add(id);newest=Math.max(newest,time);
+                unreadChats.add(chat);next.add(id);newest=Math.max(newest,time);
                 if(same&&time>=cursor&&!known.contains(id))fresh.putIfAbsent(chat,id);
             }
             prefs.edit().putString("user",user).putLong("cursor",newest).putStringSet("known",next).apply();
             pending.values().retainAll(next);
             for(String chat:new HashSet<>(posted.keySet())){
-                if(!next.contains(posted.get(chat))){manager.cancel(chat,NOTICE);posted.remove(chat);}
+                if(!next.contains(posted.get(chat))&&!unreadChats.contains(chat)){manager.cancel(chat,NOTICE);posted.remove(chat);}
             }
-            if(fresh.isEmpty())return;
+            if(fresh.isEmpty()){if(!loading&&pending.isEmpty())finishCheck();return;}
             ChatAlerts.activeChat(origin,open->{
                 if(!authenticated()||!user.equals(prefs.getString("user","")))return;
                 fresh.remove(open);
@@ -125,7 +154,8 @@ public final class MessageService extends Service {
     }
     // The watch socket only supplies IDs. Fetch details once per batch, without sending read receipts.
     private void loadPreviews(){
-        if(loading||pending.isEmpty()||!authenticated())return;
+        if(loading||!authenticated())return;
+        if(pending.isEmpty()){finishCheck();return;}
         ui.removeCallbacks(refresh);
         loading=true;
         String key=session;
@@ -193,8 +223,7 @@ public final class MessageService extends Service {
         stopped=true;ui.removeCallbacksAndMessages(null);
         if(socket!=null)socket.cancel();
         client.dispatcher().cancelAll();client.connectionPool().evictAll();
-        for(String chat:posted.keySet())manager.cancel(chat,NOTICE);
-        stopForeground(STOP_FOREGROUND_REMOVE);
+
         super.onDestroy();
     }
 }

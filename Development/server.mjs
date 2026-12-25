@@ -104,17 +104,25 @@ async function mediaEndpoint(req,res,send){
   res.writeHead(200,{'Content-Type':op==='get'?file.mime:'image/jpeg','Content-Length':file.bytes.length})
   return res.end(file.bytes)
  }
- const photo=kind==='image',video=kind==='video',duration=Number(ms),n=Number(coverSize)
- if(op!=='put'||!uuid.test(dest||'')||(photo?container!=='jpeg'||duration!==1:!['audio','video'].includes(kind)||!['webm','mp4'].includes(container))||!Number.isInteger(duration)||duration<1||duration>(video?60000:300000)||!Number.isInteger(n)||n<0||n>(video?65536:0))return send(400,{error:'Проверьте формат и длительность записи'})
- const max=video?12*1024*1024:4*1024*1024
+ const file=kind==='file',movie=kind==='movie',photo=kind==='image',video=movie||kind==='video',duration=Number(ms),n=Number(coverSize)
+ if(op!=='put'||!uuid.test(dest||'')||(file?container!=='bin'||duration!==1:photo?container!=='jpeg'||duration!==1:!['audio','video','movie'].includes(kind)||!['webm','mp4'].includes(container))||!Number.isInteger(duration)||duration<1||duration>(video&&!movie?60000:300000)||!Number.isInteger(n)||n<0||n>(video?65536:0))return send(400,{error:'Проверьте формат и длительность записи'})
+ const max=video||file?12*1024*1024:4*1024*1024
  if(Number(req.headers['content-length'])>max)return send(413,{error:'Запись слишком большая'})
  if(uploads.has(uid)||uploads.size>=8)return send(429,{error:'Дождитесь завершения загрузки'})
  uploads.add(uid)
  try{
   let size=0;const chunks=[]
   for await(const part of req){size+=part.length;if(size>max)return send(413,{error:'Запись слишком большая'});chunks.push(part)}
-  const data=Buffer.concat(chunks),cover=data.subarray(0,n),payload=data.subarray(n)
-  if(payload.length<100||(photo?payload.readUInt16BE(0)!==0xffd8||payload.readUInt16BE(payload.length-2)!==0xffd9:container==='webm'?payload.readUInt32BE(0)!==0x1a45dfa3:payload.toString('ascii',4,8)!=='ftyp')||(n&&(n<100||cover.readUInt16BE(0)!==0xffd8||cover.readUInt16BE(n-2)!==0xffd9)))return send(400,{error:'Неверный формат записи'})
+  const data=Buffer.concat(chunks),cover=data.subarray(0,n)
+  let payload=data.subarray(n),filename
+  if(file){
+   const length=data.length>=2?data.readUInt16BE(0):0
+   if(!length||length>240||length+2>=data.length)return send(400,{error:'Проверьте файл'})
+   try{filename=new TextDecoder('utf8',{fatal:true}).decode(data.subarray(2,2+length)).trim()}catch{}
+   if(!filename||/[/\\\p{Cc}\p{Cf}]|^\.+$/u.test(filename))return send(400,{error:'Переименуйте файл'})
+   payload=data.subarray(2+length)
+  }
+  if(!file&&(payload.length<100||(photo?payload.readUInt16BE(0)!==0xffd8||payload.readUInt16BE(payload.length-2)!==0xffd9:container==='webm'?payload.readUInt32BE(0)!==0x1a45dfa3:payload.toString('ascii',4,8)!=='ftyp')||(n&&(n<100||cover.readUInt16BE(0)!==0xffd8||cover.readUInt16BE(n-2)!==0xffd9))))return send(400,{error:'Неверный формат записи'})
   const msg=await serial(async()=>{
    if((await lookup(sid))?.id!==uid)fail(401,'Войдите снова')
    const [old]=await q('SELECT msg FROM attachments WHERE author=$1 AND nonce=$2',uid,id)
@@ -125,8 +133,8 @@ async function mediaEndpoint(req,res,send){
    if(Number(used.total)+size>512*1024*1024)fail(429,'Суточный объём записей исчерпан')
    const key=randomUUID(),now=Date.now()
    await transaction(async()=>{
-    await q('INSERT INTO posts(id,author,dest,body,created) VALUES($1,$2,$3,$4,$5)',key,uid,dest,photo?'Фото':video?'Видеокружок':'Голосовое сообщение',now)
-    await q('INSERT INTO attachments(msg,author,nonce,kind,mime,duration,cover,payload,size_bytes,uploaded) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)',key,uid,id,kind,kind+'/'+container,duration,n?cover:null,payload,size,now)
+    await q('INSERT INTO posts(id,author,dest,body,created) VALUES($1,$2,$3,$4,$5)',key,uid,dest,file?filename:movie?'Видео':photo?'Фото':video?'Видеокружок':'Голосовое сообщение',now)
+    await q('INSERT INTO attachments(msg,author,nonce,kind,mime,duration,cover,payload,size_bytes,uploaded) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)',key,uid,id,kind,file?'application/octet-stream':(movie?'video':kind)+'/'+container,duration,n?cover:null,payload,size,now)
    })
    return key
   })
